@@ -7,7 +7,13 @@ import { Theme as TauriOsTheme } from '@tauri-apps/api/window'
 import { useEffect, useMemo } from 'react'
 
 import { useVerge } from '@/hooks/use-verge'
-import { defaultDarkTheme, defaultTheme } from '@/pages/_theme'
+import {
+  getPresetThemeTokens,
+  normalizeHexColor,
+  resolveThemePreset,
+  type ThemePresetId,
+  type ThemeSurfaceTokens,
+} from '@/pages/_theme'
 import { useSetThemeMode, useThemeMode } from '@/services/states'
 import getSystem from '@/utils/get-system'
 
@@ -57,10 +63,278 @@ const wrapCssInjectionWithScope = (css?: string) => {
   }
   const scopeRoot = CSS_INJECTION_SCOPE_ROOT
   const scopeLimit = `${CSS_INJECTION_SCOPE_LIMIT} > *`
-  const scopedBlock = `@scope (${scopeRoot}) to (${scopeLimit}) {
+  return `@scope (${scopeRoot}) to (${scopeLimit}) {
 ${css}
 }`
-  return scopedBlock
+}
+
+const buildComponentsOverrides = (
+  preset: ThemePresetId,
+  surfaces: ThemeSurfaceTokens,
+  primaryMain: string,
+  textPrimary: string,
+  lightMode: boolean,
+): MuiTheme['components'] => {
+  if (preset === 'default') {
+    return {}
+  }
+
+  const frostedGlassActive = surfaces.glassBackdrop !== 'none'
+  const overlayTransitionDuration = frostedGlassActive ? 0 : 160
+  const glassSurfaceStyles = {
+    backgroundImage: 'none',
+    backgroundColor: surfaces.glassBg,
+    backdropFilter: surfaces.glassBackdrop,
+    WebkitBackdropFilter: surfaces.glassBackdrop,
+    border: surfaces.glassBorder,
+    boxShadow: surfaces.dialogShadow,
+    ...(frostedGlassActive && {
+      isolation: 'isolate' as const,
+      transform: 'translateZ(0)',
+      transition: 'none',
+    }),
+  }
+
+  return {
+    MuiButtonBase: {
+      styleOverrides: {
+        root: {
+          '&:not(.MuiSwitch-switchBase)': {
+            transition: 'none',
+          },
+        },
+      },
+    },
+    MuiButton: {
+      styleOverrides: {
+        root: {
+          borderRadius: surfaces.buttonRadius,
+          textTransform: 'none',
+          fontWeight: 600,
+          boxShadow: 'none',
+          transition: 'none',
+          '&:hover': {
+            boxShadow: 'none',
+          },
+          '&.MuiButton-containedPrimary:hover': {
+            backgroundColor: alpha(primaryMain, lightMode ? 0.86 : 0.85),
+          },
+        },
+        outlined: {
+          borderColor: surfaces.borderColor,
+          color: textPrimary,
+          '&:hover': {
+            borderColor: alpha(primaryMain, 0.65),
+            backgroundColor: alpha(primaryMain, lightMode ? 0.08 : 0.14),
+          },
+        },
+        text: {
+          '&:hover': {
+            backgroundColor: alpha(primaryMain, lightMode ? 0.09 : 0.14),
+          },
+        },
+      },
+    },
+    MuiIconButton: {
+      styleOverrides: {
+        root: {
+          borderRadius: surfaces.buttonRadius,
+          transition: 'none',
+          '&:hover': {
+            backgroundColor: alpha(textPrimary, lightMode ? 0.08 : 0.11),
+          },
+        },
+      },
+    },
+    MuiSwitch: {
+      styleOverrides: {
+        root: {
+          overflow: 'visible',
+          flexShrink: 0,
+        },
+        switchBase: {
+          transition: 'transform 200ms cubic-bezier(0.4, 0, 0.2, 1)',
+          '&:hover': {
+            backgroundColor: 'transparent',
+          },
+          '&.Mui-checked + .MuiSwitch-track': {
+            backgroundColor: primaryMain,
+            opacity: 1,
+          },
+        },
+        track: {
+          borderRadius: 9999,
+          opacity: 1,
+          backgroundColor: lightMode
+            ? 'rgba(15, 23, 42, 0.2)'
+            : 'rgba(255, 255, 255, 0.22)',
+          transition:
+            'background-color 200ms cubic-bezier(0.4, 0, 0.2, 1), opacity 200ms ease',
+        },
+      },
+    },
+    MuiButtonGroup: {
+      styleOverrides: {
+        root: {
+          borderRadius: surfaces.buttonRadius,
+          boxShadow: 'none',
+        },
+      },
+    },
+    MuiCard: {
+      styleOverrides: {
+        root: {
+          borderRadius: surfaces.cardRadius,
+          backgroundImage: 'none',
+          backgroundColor: surfaces.cardBg,
+          border: 'none',
+          boxShadow: 'none',
+        },
+      },
+    },
+    MuiDialog: {
+      defaultProps: {
+        transitionDuration: overlayTransitionDuration,
+      },
+      styleOverrides: {
+        paper: {
+          borderRadius: surfaces.dialogRadius,
+          ...glassSurfaceStyles,
+        },
+      },
+    },
+    MuiDialogTitle: {
+      styleOverrides: {
+        root: {
+          padding: '18px 24px 12px',
+          fontWeight: 700,
+          fontSize: '1.08rem',
+        },
+      },
+    },
+    MuiDialogContent: {
+      styleOverrides: {
+        root: {
+          padding: '12px 24px',
+        },
+      },
+    },
+    MuiDialogActions: {
+      styleOverrides: {
+        root: {
+          padding: '12px 24px 18px',
+          gap: '8px',
+        },
+      },
+    },
+    MuiMenu: {
+      defaultProps: {
+        transitionDuration: overlayTransitionDuration,
+      },
+      styleOverrides: {
+        paper: {
+          borderRadius: 14,
+          ...glassSurfaceStyles,
+        },
+      },
+    },
+    MuiPopover: {
+      defaultProps: {
+        transitionDuration: overlayTransitionDuration,
+      },
+      styleOverrides: {
+        paper: {
+          borderRadius: 14,
+          ...glassSurfaceStyles,
+        },
+      },
+    },
+    MuiSnackbar: {
+      defaultProps: {
+        transitionDuration: overlayTransitionDuration,
+      },
+    },
+    MuiOutlinedInput: {
+      styleOverrides: {
+        root: {
+          borderRadius: surfaces.inputRadius,
+          backgroundColor: surfaces.inputBg,
+          transition: 'none',
+          '& .MuiOutlinedInput-notchedOutline': {
+            borderColor: 'transparent',
+            transition: 'none',
+          },
+          '&:hover .MuiOutlinedInput-notchedOutline': {
+            borderColor: alpha(primaryMain, 0.4),
+          },
+          '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
+            borderColor: primaryMain,
+            borderWidth: '1.5px',
+          },
+        },
+      },
+    },
+    MuiChip: {
+      styleOverrides: {
+        root: {
+          borderRadius: surfaces.chipRadius,
+          fontWeight: 500,
+          transition: 'none',
+        },
+        outlined: {
+          borderColor: surfaces.borderColor,
+        },
+      },
+    },
+    MuiMenuItem: {
+      styleOverrides: {
+        root: {
+          borderRadius: 8,
+          marginInline: 6,
+          transition: 'none',
+        },
+      },
+    },
+    MuiListItemButton: {
+      styleOverrides: {
+        root: {
+          borderRadius: surfaces.innerRadius,
+          transition: 'none',
+        },
+      },
+    },
+    MuiDivider: {
+      styleOverrides: {
+        root: {
+          borderColor: surfaces.dividerColor,
+        },
+      },
+    },
+    MuiTooltip: {
+      defaultProps: {
+        ...(frostedGlassActive && {
+          slotProps: {
+            transition: { timeout: 0 },
+          },
+        }),
+      },
+      styleOverrides: {
+        tooltip: {
+          borderRadius: 10,
+          backgroundColor: frostedGlassActive
+            ? alpha(lightMode ? '#1F2430' : '#262B3A', 0.88)
+            : undefined,
+          backdropFilter: surfaces.glassBackdrop,
+          WebkitBackdropFilter: surfaces.glassBackdrop,
+          ...(frostedGlassActive && {
+            isolation: 'isolate' as const,
+            transform: 'translateZ(0)',
+            transition: 'none',
+          }),
+        },
+      },
+    },
+  }
 }
 
 /**
@@ -141,99 +415,224 @@ export const useCustomTheme = () => {
       })
     }
     if (getSystem() === 'macos' && mode) {
-      const background = mode === 'light' ? defaultTheme : defaultDarkTheme
-      appWindow.setBackgroundColor(background.background_color).catch((err) => {
+      const preset = resolveThemePreset(theme_setting?.theme_preset)
+      const { colors } = getPresetThemeTokens(preset, mode, {
+        accentColor: theme_setting?.primary_color,
+        frostedGlass: theme_setting?.frosted_glass,
+      })
+      appWindow.setBackgroundColor(colors.background_color).catch((err) => {
         console.error('Failed to set window background:', err)
       })
     }
-  }, [mode, appWindow, theme_mode])
+  }, [
+    mode,
+    appWindow,
+    theme_mode,
+    theme_setting?.theme_preset,
+    theme_setting?.primary_color,
+    theme_setting?.frosted_glass,
+  ])
 
-  const theme = useMemo(() => {
+  const { theme, resolvedPreset, resolvedSurfaces, resolvedColors } =
+    useMemo(() => {
+      const setting = theme_setting || {}
+      const preset = resolveThemePreset(setting.theme_preset)
+      const { colors: dt, surfaces } = getPresetThemeTokens(preset, mode, {
+        accentColor: setting.primary_color,
+        frostedGlass: setting.frosted_glass,
+      })
+      const effectivePrimary =
+        normalizeHexColor(setting.primary_color) ||
+        setting.primary_color ||
+        dt.primary_color
+      let muiTheme: MuiTheme
+
+      const resolvedTextPrimary =
+        preset === 'new'
+          ? dt.primary_text
+          : setting.primary_text || dt.primary_text
+
+      try {
+        muiTheme = createTheme({
+          breakpoints: {
+            values: { xs: 0, sm: 650, md: 900, lg: 1200, xl: 1536 },
+          },
+          shape: {
+            borderRadius: surfaces.shapeRadius,
+          },
+          palette: {
+            mode,
+            contrastThreshold: preset === 'new' ? 3 : 3,
+            primary: { main: effectivePrimary },
+            secondary: {
+              main:
+                preset === 'new'
+                  ? dt.secondary_color
+                  : setting.secondary_color || dt.secondary_color,
+            },
+            info: {
+              main:
+                preset === 'new'
+                  ? dt.info_color
+                  : setting.info_color || dt.info_color,
+            },
+            error: { main: setting.error_color || dt.error_color },
+            warning: { main: setting.warning_color || dt.warning_color },
+            success: { main: setting.success_color || dt.success_color },
+            divider: surfaces.dividerColor,
+            text: {
+              primary: resolvedTextPrimary,
+              secondary:
+                preset === 'new'
+                  ? dt.secondary_text
+                  : setting.secondary_text || dt.secondary_text,
+            },
+            background: {
+              paper: dt.background_color,
+              default: surfaces.pageBg,
+            },
+          },
+          shadows: Array(25).fill('none') as Shadows,
+          typography: {
+            fontFamily: setting.font_family
+              ? `${setting.font_family}, ${dt.font_family}`
+              : dt.font_family,
+          },
+          components: buildComponentsOverrides(
+            preset,
+            surfaces,
+            effectivePrimary,
+            resolvedTextPrimary,
+            mode === 'light',
+          ),
+        })
+      } catch (e) {
+        console.error('Error creating MUI theme, falling back to defaults:', e)
+        muiTheme = createTheme({
+          breakpoints: {
+            values: { xs: 0, sm: 650, md: 900, lg: 1200, xl: 1536 },
+          },
+          shape: {
+            borderRadius: surfaces.shapeRadius,
+          },
+          palette: {
+            mode,
+            primary: { main: dt.primary_color },
+            secondary: { main: dt.secondary_color },
+            info: { main: dt.info_color },
+            error: { main: dt.error_color },
+            warning: { main: dt.warning_color },
+            success: { main: dt.success_color },
+            divider: surfaces.dividerColor,
+            text: { primary: dt.primary_text, secondary: dt.secondary_text },
+            background: {
+              paper: dt.background_color,
+              default: surfaces.pageBg,
+            },
+          },
+          typography: { fontFamily: dt.font_family },
+          components: buildComponentsOverrides(
+            preset,
+            surfaces,
+            dt.primary_color,
+            dt.primary_text,
+            mode === 'light',
+          ),
+        })
+      }
+
+      return {
+        theme: muiTheme,
+        resolvedPreset: preset,
+        resolvedSurfaces: surfaces,
+        resolvedColors: dt,
+      }
+    }, [mode, theme_setting])
+
+  useEffect(() => {
     const setting = theme_setting || {}
-    const dt = mode === 'light' ? defaultTheme : defaultDarkTheme
-    let muiTheme: MuiTheme
-
-    try {
-      muiTheme = createTheme({
-        breakpoints: {
-          values: { xs: 0, sm: 650, md: 900, lg: 1200, xl: 1536 },
-        },
-        palette: {
-          mode,
-          primary: { main: setting.primary_color || dt.primary_color },
-          secondary: { main: setting.secondary_color || dt.secondary_color },
-          info: { main: setting.info_color || dt.info_color },
-          error: { main: setting.error_color || dt.error_color },
-          warning: { main: setting.warning_color || dt.warning_color },
-          success: { main: setting.success_color || dt.success_color },
-          text: {
-            primary: setting.primary_text || dt.primary_text,
-            secondary: setting.secondary_text || dt.secondary_text,
-          },
-          background: {
-            paper: dt.background_color,
-            default: dt.background_color,
-          },
-        },
-        shadows: Array(25).fill('none') as Shadows,
-        typography: {
-          fontFamily: setting.font_family
-            ? `${setting.font_family}, ${dt.font_family}`
-            : dt.font_family,
-        },
-      })
-    } catch (e) {
-      console.error('Error creating MUI theme, falling back to defaults:', e)
-      muiTheme = createTheme({
-        breakpoints: {
-          values: { xs: 0, sm: 650, md: 900, lg: 1200, xl: 1536 },
-        },
-        palette: {
-          mode,
-          primary: { main: dt.primary_color },
-          secondary: { main: dt.secondary_color },
-          info: { main: dt.info_color },
-          error: { main: dt.error_color },
-          warning: { main: dt.warning_color },
-          success: { main: dt.success_color },
-          text: { primary: dt.primary_text, secondary: dt.secondary_text },
-          background: {
-            paper: dt.background_color,
-            default: dt.background_color,
-          },
-        },
-        typography: { fontFamily: dt.font_family },
-      })
-    }
-
+    const preset = resolvedPreset
+    const surfaces = resolvedSurfaces
+    const dt = resolvedColors
+    const frostedActive = preset === 'new' && (setting.frosted_glass ?? true)
     const rootEle = document.documentElement
+
     if (rootEle) {
-      const backgroundColor = mode === 'light' ? '#ECECEC' : dt.background_color
-      const selectColor = mode === 'light' ? '#f5f5f5' : '#3E3E3E'
-      const scrollColor = mode === 'light' ? '#90939980' : '#555555'
-      const dividerColor =
-        mode === 'light' ? 'rgba(0, 0, 0, 0.06)' : 'rgba(255, 255, 255, 0.06)'
-      rootEle.style.setProperty('--divider-color', dividerColor)
-      rootEle.style.setProperty('--background-color', backgroundColor)
-      rootEle.style.setProperty('--selection-color', selectColor)
-      rootEle.style.setProperty('--scroller-color', scrollColor)
-      rootEle.style.setProperty('--primary-main', muiTheme.palette.primary.main)
+      const resolvedPrimary = theme.palette.primary.main
+
+      rootEle.setAttribute('data-theme', mode)
+      rootEle.setAttribute('data-theme-preset', preset)
+      rootEle.setAttribute(
+        'data-frosted-glass',
+        frostedActive ? 'true' : 'false',
+      )
+      rootEle.style.colorScheme = mode
+      rootEle.style.accentColor = resolvedPrimary
+      rootEle.style.setProperty('--divider-color', surfaces.dividerColor)
+      rootEle.style.setProperty(
+        '--shell-divider-color',
+        surfaces.shellDividerColor,
+      )
+      rootEle.style.setProperty(
+        '--card-divider-color',
+        surfaces.cardDividerColor,
+      )
+      rootEle.style.setProperty('--background-color', surfaces.shellBg)
+      rootEle.style.setProperty('--page-background-color', surfaces.pageBg)
+      rootEle.style.setProperty('--card-background-color', surfaces.cardBg)
+      rootEle.style.setProperty('--inset-background-color', surfaces.insetBg)
+      rootEle.style.setProperty(
+        '--elevated-background-color',
+        surfaces.elevatedBg,
+      )
+      rootEle.style.setProperty('--border-color', surfaces.borderColor)
+      rootEle.style.setProperty('--card-border', surfaces.cardBorder)
+      rootEle.style.setProperty('--subtle-border', surfaces.subtleBorder)
+      rootEle.style.setProperty('--selection-color', surfaces.selectionColor)
+      rootEle.style.setProperty('--text-selection-bg', surfaces.textSelectionBg)
+      rootEle.style.setProperty(
+        '--text-selection-color',
+        surfaces.textSelectionColor,
+      )
+      rootEle.style.setProperty('--scroller-color', surfaces.scrollerColor)
+      rootEle.style.setProperty('--primary-main', resolvedPrimary)
       rootEle.style.setProperty(
         '--background-color-alpha',
-        alpha(muiTheme.palette.primary.main, 0.1),
+        alpha(resolvedPrimary, 0.1),
       )
       rootEle.style.setProperty(
         '--window-border-color',
-        mode === 'light' ? '#cccccc' : '#1E1E1E',
+        surfaces.windowBorderColor,
+      )
+      rootEle.style.setProperty('--scrollbar-bg', surfaces.scrollbarBg)
+      rootEle.style.setProperty('--scrollbar-thumb', surfaces.scrollbarThumb)
+      rootEle.style.setProperty(
+        '--scrollbar-thumb-hover',
+        surfaces.scrollbarThumbHover,
       )
       rootEle.style.setProperty(
-        '--scrollbar-bg',
-        mode === 'light' ? '#f1f1f1' : '#2E303D',
+        '--page-corner-radius',
+        `${surfaces.pageCornerRadius}px`,
       )
+      rootEle.style.setProperty('--card-radius', `${surfaces.cardRadius}px`)
+      rootEle.style.setProperty('--inner-radius', `${surfaces.innerRadius}px`)
+      rootEle.style.setProperty('--dialog-radius', `${surfaces.dialogRadius}px`)
+      rootEle.style.setProperty('--button-radius', `${surfaces.buttonRadius}px`)
       rootEle.style.setProperty(
-        '--scrollbar-thumb',
-        mode === 'light' ? '#c1c1c1' : '#555555',
+        '--nav-item-radius',
+        `${surfaces.navItemRadius}px`,
       )
+      rootEle.style.setProperty('--nav-selected-bg', surfaces.navSelectedBg)
+      rootEle.style.setProperty(
+        '--nav-selected-color',
+        surfaces.navSelectedColor,
+      )
+      rootEle.style.setProperty('--nav-hover-bg', surfaces.navHoverBg)
+      rootEle.style.setProperty('--shadow-card', surfaces.cardShadow)
+      rootEle.style.setProperty('--shadow-dialog', surfaces.dialogShadow)
+      rootEle.style.setProperty('--glass-bg', surfaces.glassBg)
+      rootEle.style.setProperty('--glass-backdrop', surfaces.glassBackdrop)
+      rootEle.style.setProperty('--glass-border', surfaces.glassBorder)
       rootEle.style.setProperty(
         '--user-background-image',
         hasUserBackground ? `url('${userBackgroundImage}')` : 'none',
@@ -255,70 +654,140 @@ export const useCustomTheme = () => {
     if (!styleElement) {
       styleElement = document.createElement('style')
       styleElement.id = 'verge-theme'
-      document.head.appendChild(styleElement!)
+      document.head.appendChild(styleElement)
     }
 
-    if (styleElement) {
-      let scopedCss: string | null = null
-      if (canUseCssScope() && setting.css_injection) {
-        scopedCss = wrapCssInjectionWithScope(setting.css_injection)
+    let scopedCss: string | null = null
+    if (canUseCssScope() && setting.css_injection) {
+      scopedCss = wrapCssInjectionWithScope(setting.css_injection)
+    }
+    const effectiveInjectedCss = scopedCss ?? setting.css_injection ?? ''
+    const focusAndShadowRules =
+      preset === 'default'
+        ? `
+      * {
+        outline: none !important;
+        box-shadow: none !important;
       }
-      const effectiveInjectedCss = scopedCss ?? setting.css_injection ?? ''
-      const globalStyles = `
-        /* 修复滚动条样式 */
-        ::-webkit-scrollbar {
-          width: 8px;
-          height: 8px;
-          background-color: var(--scrollbar-bg);
-        }
-        ::-webkit-scrollbar-thumb {
-          background-color: var(--scrollbar-thumb);
-          border-radius: 4px;
-        }
-        ::-webkit-scrollbar-thumb:hover {
-          background-color: ${mode === 'light' ? '#a1a1a1' : '#666666'};
-        }
-
-        /* 背景图处理 */
-        body {
-          font-family: ${dt.font_family};
-          background-color: var(--background-color);
-          ${
-            hasUserBackground
-              ? `
-            background-image: var(--user-background-image);
-            background-size: cover;
-            background-position: center;
-            background-attachment: fixed;
-            background-blend-mode: var(--background-blend-mode);
-            opacity: var(--background-opacity);
-          `
-              : ''
-          }
-        }
-
-        /* 修复可能的白色边框 */
-        .MuiPaper-root {
-          border-color: var(--window-border-color) !important;
-        }
-
-        /* 确保模态框和对话框也使用暗色主题 */
-        .MuiDialog-paper {
-          background-color: ${mode === 'light' ? '#ffffff' : '#2E303D'} !important;
-        }
-
-        /* 移除可能的白色点或线条 */
-        * {
-          outline: none !important;
-          box-shadow: none !important;
-        }
+    `
+        : `
+      :focus {
+        outline: none;
+      }
+      :focus-visible {
+        outline: 2px solid var(--primary-main);
+        outline-offset: 2px;
+      }
+      .MuiButtonBase-root:not(.MuiSwitch-switchBase),
+      .MuiChip-clickable {
+        transition: none !important;
+      }
+      .MuiSwitch-switchBase,
+      .MuiSwitch-switchBase:hover {
+        transition: transform 200ms cubic-bezier(0.4, 0, 0.2, 1) !important;
+      }
+      .MuiSwitch-track {
+        transition: background-color 200ms cubic-bezier(0.4, 0, 0.2, 1), opacity 200ms ease !important;
+      }
+      .MuiButtonBase-root:focus-visible {
+        outline: none;
+        box-shadow: inset 0 0 0 2px var(--primary-main);
+      }
+    `
+    const glassFloatingRules =
+      preset === 'new'
+        ? `
+      .MuiDialog-paper,
+      .MuiMenu-paper,
+      .MuiPopover-paper {
+        background-color: var(--glass-bg) !important;
+        backdrop-filter: var(--glass-backdrop);
+        -webkit-backdrop-filter: var(--glass-backdrop);
+        border: var(--glass-border);
+        border-radius: var(--dialog-radius) !important;
+        box-shadow: var(--shadow-dialog) !important;
+      }
+      .MuiMenu-paper,
+      .MuiPopover-paper {
+        border-radius: 14px !important;
+      }
+      ${
+        frostedActive
+          ? `
+      .MuiDialog-paper,
+      .MuiMenu-paper,
+      .MuiPopover-paper,
+      .MuiAlert-root {
+        isolation: isolate;
+        transform: translateZ(0);
+        transition: none !important;
+      }
       `
+          : ''
+      }
+    `
+        : `
+      .MuiDialog-paper {
+        background-color: var(--elevated-background-color) !important;
+        border-radius: var(--dialog-radius) !important;
+        box-shadow: var(--shadow-dialog) !important;
+      }
+    `
+    const globalStyles = `
+      /* 滚动条样式 */
+      ::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+        background-color: var(--scrollbar-bg);
+      }
+      ::-webkit-scrollbar-thumb {
+        background-color: var(--scrollbar-thumb);
+        border-radius: 6px;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background-color: var(--scrollbar-thumb-hover);
+      }
 
-      styleElement.innerHTML = effectiveInjectedCss + globalStyles
-    }
+      /* 背景图处理 */
+      body {
+        font-family: ${setting.font_family ? `${setting.font_family}, ${dt.font_family}` : dt.font_family};
+        background-color: var(--background-color);
+        color: ${preset === 'new' ? dt.primary_text : setting.primary_text || dt.primary_text};
+        ${
+          hasUserBackground
+            ? `
+          background-image: var(--user-background-image);
+          background-size: cover;
+          background-position: center;
+          background-attachment: fixed;
+          background-blend-mode: var(--background-blend-mode);
+          opacity: var(--background-opacity);
+        `
+            : ''
+        }
+      }
 
-    return muiTheme
-  }, [mode, theme_setting, userBackgroundImage, hasUserBackground])
+      /* 对话框与表面容器 */
+      .MuiPaper-root {
+        border-color: var(--window-border-color);
+      }
+
+      ${glassFloatingRules}
+
+      ${focusAndShadowRules}
+    `
+
+    styleElement.innerHTML = effectiveInjectedCss + globalStyles
+  }, [
+    mode,
+    theme,
+    theme_setting,
+    resolvedPreset,
+    resolvedSurfaces,
+    resolvedColors,
+    userBackgroundImage,
+    hasUserBackground,
+  ])
 
   useEffect(() => {
     const id = setTimeout(() => {

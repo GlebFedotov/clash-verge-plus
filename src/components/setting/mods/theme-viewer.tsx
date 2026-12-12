@@ -1,24 +1,41 @@
-import { EditRounded } from '@mui/icons-material'
+import { EditRounded, RestartAltRounded } from '@mui/icons-material'
 import {
+  Box,
   Button,
+  IconButton,
   List,
   ListItem,
   ListItemText,
   styled,
   TextField,
+  Tooltip,
+  Typography,
   useTheme,
 } from '@mui/material'
 import { useLockFn } from 'ahooks'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { BaseDialog, DialogRef } from '@/components/base'
+import {
+  BaseDialog,
+  DialogRef,
+  Switch,
+  switchChangeValue,
+} from '@/components/base'
 import { EditorViewer } from '@/components/profile/editor-viewer'
 import { useVerge } from '@/hooks/use-verge'
-import { defaultDarkTheme, defaultTheme } from '@/pages/_theme'
+import {
+  defaultTheme,
+  getPresetThemeTokens,
+  NEW_THEME_ACCENT_SWATCHES,
+  normalizeHexColor,
+  resolveThemePreset,
+} from '@/pages/_theme'
 import { showNotice } from '@/services/notice-service'
 
 import { useSettingDialog } from '../settings-search-context'
+
+import { ThemePresetSwitch } from './theme-preset-switch'
 
 const textProps = {
   size: 'small',
@@ -66,7 +83,20 @@ export function ThemeViewer(props: { ref?: React.Ref<DialogRef> }) {
 
   const { palette } = useTheme()
 
-  const dt = palette.mode === 'light' ? defaultTheme : defaultDarkTheme
+  const activePreset = resolveThemePreset(theme.theme_preset)
+  const isNewPreset = activePreset === 'new'
+  const frostedGlass = theme.frosted_glass ?? true
+  const { colors: dt, surfaces: previewSurfaces } = getPresetThemeTokens(
+    activePreset,
+    palette.mode,
+    {
+      accentColor: theme.primary_color,
+      frostedGlass,
+    },
+  )
+
+  const effectiveAccentHex =
+    normalizeHexColor(theme.primary_color) ?? dt.primary_color
 
   type ThemeKey = keyof typeof theme & keyof typeof defaultTheme
 
@@ -144,14 +174,145 @@ export function ThemeViewer(props: { ref?: React.Ref<DialogRef> }) {
       title={t('settings.components.verge.theme.title')}
       okBtn={t('shared.actions.save')}
       cancelBtn={t('shared.actions.cancel')}
-      contentSx={{ width: 400, maxHeight: 505, overflow: 'auto', pb: 0 }}
+      contentSx={{ width: 450, maxHeight: 560, overflow: 'auto', pb: 0 }}
       onClose={() => setOpen(false)}
       onCancel={() => setOpen(false)}
       onOk={onSave}
     >
       <span data-settings-dialog="theme-viewer" />
       <List sx={{ pt: 0 }}>
-        {fieldDefinitions.map((field) => renderItem(field.labelKey, field.key))}
+        <Item data-setting-target="settings.components.verge.theme.fields.themePreset">
+          <ListItemText
+            primary={t('settings.components.verge.theme.fields.themePreset')}
+          />
+          <ThemePresetSwitch
+            value={activePreset}
+            onChange={(preset) =>
+              setTheme((prev) => ({ ...prev, theme_preset: preset }))
+            }
+          />
+        </Item>
+
+        {isNewPreset ? (
+          <>
+            <Item data-setting-target="settings.components.verge.theme.fields.frostedGlass">
+              <ListItemText
+                primary={t(
+                  'settings.components.verge.theme.fields.frostedGlass',
+                )}
+              />
+              <Switch
+                edge="end"
+                checked={frostedGlass}
+                onChange={(_, checked) =>
+                  setTheme((prev) => ({
+                    ...prev,
+                    frosted_glass: switchChangeValue(null, checked),
+                  }))
+                }
+              />
+            </Item>
+
+            <Item
+              data-setting-target="settings.components.verge.theme.fields.accentColor"
+              sx={{ alignItems: 'center' }}
+            >
+              <ListItemText
+                primary={t(
+                  'settings.components.verge.theme.fields.accentColor',
+                )}
+                secondary={t(
+                  'settings.components.verge.theme.fields.accentColorHint',
+                )}
+              />
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <ColorPickerWrapper>
+                  <ColorInput
+                    type="color"
+                    aria-label={t(
+                      'settings.components.verge.theme.fields.accentColor',
+                    )}
+                    value={effectiveAccentHex}
+                    onChange={(e) =>
+                      setTheme((prev) => ({
+                        ...prev,
+                        primary_color: e.target.value.toUpperCase(),
+                      }))
+                    }
+                  />
+                </ColorPickerWrapper>
+                <TextField
+                  size="small"
+                  autoComplete="off"
+                  sx={{ width: 108 }}
+                  value={theme.primary_color ?? ''}
+                  placeholder={dt.primary_color}
+                  onChange={handleChange('primary_color')}
+                  onKeyDown={(e) => e.key === 'Enter' && onSave()}
+                />
+                {theme.primary_color && (
+                  <Tooltip title={t('shared.actions.resetToDefault')}>
+                    <IconButton
+                      size="small"
+                      aria-label={t('shared.actions.resetToDefault')}
+                      onClick={() =>
+                        setTheme((prev) => ({ ...prev, primary_color: null }))
+                      }
+                    >
+                      <RestartAltRounded fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                )}
+              </Box>
+            </Item>
+
+            <Box
+              sx={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                px: 1,
+                py: 1,
+                my: 0.5,
+                borderRadius: 2,
+                backgroundColor: previewSurfaces.insetBg,
+              }}
+            >
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                {NEW_THEME_ACCENT_SWATCHES.map((swatch) => {
+                  const isActive =
+                    effectiveAccentHex.toUpperCase() === swatch.toUpperCase()
+                  return (
+                    <SwatchButton
+                      key={swatch}
+                      type="button"
+                      aria-label={swatch}
+                      onClick={() =>
+                        setTheme((prev) => ({ ...prev, primary_color: swatch }))
+                      }
+                      sx={{
+                        backgroundColor: swatch,
+                        transform: isActive ? 'scale(1.14)' : 'none',
+                        boxShadow: isActive
+                          ? `0 0 0 2px ${previewSurfaces.cardBg}, 0 0 0 4px ${swatch}`
+                          : 'none',
+                      }}
+                    />
+                  )
+                })}
+              </Box>
+
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                <PreviewDot sx={{ backgroundColor: dt.primary_color }} />
+                <PreviewDot sx={{ backgroundColor: dt.secondary_color }} />
+                <PreviewDot sx={{ backgroundColor: dt.info_color }} />
+                <PreviewDot sx={{ backgroundColor: previewSurfaces.shellBg }} />
+              </Box>
+            </Box>
+          </>
+        ) : (
+          fieldDefinitions.map((field) => renderItem(field.labelKey, field.key))
+        )}
 
         <Item data-setting-target="settings.components.verge.theme.fields.fontFamily">
           <ListItemText
@@ -160,6 +321,7 @@ export function ThemeViewer(props: { ref?: React.Ref<DialogRef> }) {
           <TextField
             {...textProps}
             value={theme.font_family ?? ''}
+            placeholder="Inter"
             onChange={handleChange('font_family')}
             onKeyDown={(e) => e.key === 'Enter' && onSave()}
           />
@@ -192,13 +354,22 @@ export function ThemeViewer(props: { ref?: React.Ref<DialogRef> }) {
             />
           )}
         </Item>
+        {isNewPreset && (
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            sx={{ display: 'block', px: 0.5, pt: 0.5, pb: 1 }}
+          >
+            {t('settings.components.verge.theme.fields.accentAutoNotice')}
+          </Typography>
+        )}
       </List>
     </BaseDialog>
   )
 }
 
 const Item = styled(ListItem)(() => ({
-  padding: '5px 2px',
+  padding: '6px 2px',
 }))
 
 const Round = styled('div')(() => ({
@@ -207,4 +378,40 @@ const Round = styled('div')(() => ({
   borderRadius: '18px',
   display: 'inline-block',
   marginRight: '8px',
+}))
+
+const ColorPickerWrapper = styled('div')(() => ({
+  width: '28px',
+  height: '28px',
+  borderRadius: '9999px',
+  overflow: 'hidden',
+  flexShrink: 0,
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+}))
+
+const ColorInput = styled('input')(() => ({
+  width: '36px',
+  height: '36px',
+  padding: 0,
+  border: 'none',
+  background: 'transparent',
+  cursor: 'pointer',
+}))
+
+const SwatchButton = styled('button')(() => ({
+  width: '20px',
+  height: '20px',
+  borderRadius: '9999px',
+  border: 'none',
+  padding: 0,
+  cursor: 'pointer',
+  transition: 'none',
+}))
+
+const PreviewDot = styled('div')(() => ({
+  width: '12px',
+  height: '12px',
+  borderRadius: '9999px',
 }))

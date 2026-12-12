@@ -52,7 +52,18 @@ export const SettingItem: React.FC<ItemProps> = ({
 
   return clickable ? (
     <ListItem data-setting-target={searchTarget} disablePadding>
-      <ListItemButton onClick={handleClick} disabled={isLoading}>
+      <ListItemButton
+        onClick={handleClick}
+        disabled={isLoading}
+        sx={{
+          '[data-theme-preset="new"] &': {
+            mx: 1,
+            px: 1.25,
+            py: 0.9,
+            borderRadius: '10px',
+          },
+        }}
+      >
         <ListItemText primary={primary} secondary={secondary} />
         {isLoading ? (
           <CircularProgress color="inherit" size={20} />
@@ -68,6 +79,13 @@ export const SettingItem: React.FC<ItemProps> = ({
         pt: '5px',
         pb: '5px',
         '&:hover': { bgcolor: 'action.hover' },
+        '[data-theme-preset="new"] &': {
+          mx: 1,
+          px: 1.25,
+          py: 0.75,
+          width: 'auto',
+          borderRadius: '10px',
+        },
       }}
     >
       <ListItemText primary={primary} secondary={secondary} />
@@ -80,10 +98,26 @@ export const SettingList: React.FC<{
   title: string
   children: ReactNode
 }> = ({ title, children }) => (
-  <List>
+  <List
+    sx={{
+      '[data-theme-preset="new"] &': {
+        pb: 1,
+      },
+    }}
+  >
     <ListSubheader
       sx={[
-        { background: 'transparent', fontSize: '16px', fontWeight: '700' },
+        {
+          background: 'transparent',
+          fontSize: '16px',
+          fontWeight: '700',
+          '[data-theme-preset="new"] &': {
+            px: 2.25,
+            pt: 1.25,
+            pb: 0.75,
+            lineHeight: 1.4,
+          },
+        },
         ({ palette }) => {
           return {
             color: palette.text.primary,

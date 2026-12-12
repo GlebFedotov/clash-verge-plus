@@ -170,7 +170,6 @@ export const TestItem = ({ itemData, onEdit, onDelete: removeTest }: Props) => {
         onClose={() => setAnchorEl(null)}
         anchorPosition={position}
         anchorReference="anchorPosition"
-        transitionDuration={225}
         slotProps={{ list: { sx: { py: 0.5 } } }}
         onContextMenu={(e) => {
           setAnchorEl(null)

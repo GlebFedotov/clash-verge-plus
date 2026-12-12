@@ -841,6 +841,12 @@ const ProfilePage = () => {
           height: '36px',
           display: 'flex',
           alignItems: 'center',
+          '[data-theme-preset="new"] &': {
+            pt: 2,
+            mb: 1.5,
+            mx: '24px',
+            height: 'auto',
+          },
         }}
       >
         <BaseStyledTextField
@@ -888,16 +894,30 @@ const ProfilePage = () => {
           loading={loading}
           variant="contained"
           size="small"
-          sx={{ borderRadius: '6px' }}
           onClick={onImport}
+          sx={{
+            borderRadius: '6px',
+            '[data-theme-preset="new"] &': {
+              borderRadius: 'var(--button-radius, 10px)',
+              height: '36px',
+              px: 2,
+            },
+          }}
         >
           {t('profiles.page.actions.import')}
         </Button>
         <Button
           variant="contained"
           size="small"
-          sx={{ borderRadius: '6px' }}
           onClick={() => viewerRef.current?.create()}
+          sx={{
+            borderRadius: '6px',
+            '[data-theme-preset="new"] &': {
+              borderRadius: 'var(--button-radius, 10px)',
+              height: '36px',
+              px: 2,
+            },
+          }}
         >
           {t('shared.actions.new')}
         </Button>
@@ -909,6 +929,11 @@ const ProfilePage = () => {
           pr: '10px',
           height: 'calc(100% - 48px)',
           overflowY: 'auto',
+          '[data-theme-preset="new"] &': {
+            px: '24px',
+            pb: 2,
+            height: 'calc(100% - 68px)',
+          },
         }}
       >
         <DragDropProvider
@@ -926,6 +951,11 @@ const ProfilePage = () => {
                 'repeat(auto-fill, minmax(clamp(260px, calc((100% - 24px) / 4), 480px), 1fr))',
               gap: 1,
               px: 0.5,
+              '[data-theme-preset="new"] &': {
+                gap: 1.5,
+                px: 0,
+                mb: 2,
+              },
             }}
           >
             {profileItems.map((item, index) => (

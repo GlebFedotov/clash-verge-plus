@@ -33,33 +33,49 @@ export const LayoutItem = (props: Props) => {
     <ListItem
       ref={sortable?.ref}
       style={sortable?.style}
-      sx={{ py: 0.5, maxWidth: 250, mx: 'auto', padding: '4px 0px' }}
+      sx={{ maxWidth: 260, mx: 'auto', py: '3px', px: '12px' }}
     >
       <ListItemButton
         ref={sortable?.handleRef}
         selected={!!match}
         sx={[
           {
-            borderRadius: 2,
-            marginLeft: 1.25,
-            paddingLeft: 1,
-            paddingRight: 1,
-            marginRight: 1.25,
+            minHeight: 42,
+            borderRadius: 'var(--nav-item-radius, 99px)',
+            pt: '5px',
+            pb: '5px',
+            pl: '5px',
+            pr: '14px',
+            display: 'flex',
+            justifyContent: 'flex-start',
+            alignItems: 'center',
+            gap: '12px',
             cursor: 'pointer',
+            border: 'none',
+            transition: 'none',
+            '&:hover': {
+              bgcolor: 'var(--nav-hover-bg)',
+            },
             '& .MuiListItemText-primary': {
               color: 'text.primary',
-              fontWeight: '700',
+              fontWeight: 600,
+              lineHeight: 1.35,
             },
           },
           ({ palette: { mode, primary } }) => {
-            const bgcolor =
+            const fallbackBg =
               mode === 'light'
                 ? alpha(primary.main, 0.15)
                 : alpha(primary.main, 0.35)
-            const color = mode === 'light' ? '#1f1f1f' : '#ffffff'
+            const fallbackColor = mode === 'light' ? '#1f1f1f' : '#ffffff'
+            const bgcolor = `var(--nav-selected-bg, ${fallbackBg})`
+            const color = `var(--nav-selected-color, ${fallbackColor})`
             return {
-              '&.Mui-selected': { bgcolor },
+              '&.Mui-selected': {
+                bgcolor,
+              },
               '&.Mui-selected:hover': { bgcolor },
+              '&.Mui-selected .MuiListItemIcon-root': { color },
               '&.Mui-selected .MuiListItemText-primary': { color },
             }
           },
@@ -72,20 +88,54 @@ export const LayoutItem = (props: Props) => {
           <ListItemIcon
             sx={{
               color: 'text.primary',
-              marginLeft: '6px',
+              width: 32,
+              height: 32,
+              minWidth: 32,
+              mr: 0,
+              ml: 0,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
               cursor: 'inherit',
+              '& svg': {
+                width: 22,
+                height: 22,
+                display: 'block',
+              },
             }}
           >
             {icon[0]}
           </ListItemIcon>
         )}
         {effectiveMenuIcon === 'colorful' && (
-          <ListItemIcon sx={{ cursor: 'inherit' }}>{icon[1]}</ListItemIcon>
+          <ListItemIcon
+            sx={{
+              width: 32,
+              height: 32,
+              minWidth: 32,
+              mr: 0,
+              ml: 0,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+              cursor: 'inherit',
+              '& svg': {
+                width: 32,
+                height: 32,
+                display: 'block',
+              },
+            }}
+          >
+            {icon[1]}
+          </ListItemIcon>
         )}
         <ListItemText
           sx={{
-            textAlign: 'center',
-            marginLeft: effectiveMenuIcon === 'disable' ? '' : '-35px',
+            textAlign: 'left',
+            m: 0,
+            pl: 0,
           }}
           primary={children}
         />

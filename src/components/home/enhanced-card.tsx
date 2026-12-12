@@ -29,6 +29,8 @@ export const EnhancedCard = forwardRef<HTMLElement, EnhancedCardProps>(
     const theme = useTheme()
     const isDark = theme.palette.mode === 'dark'
 
+    const fallbackBg = isDark ? '#282a36' : '#ffffff'
+
     // 统一的标题截断样式
     const titleTruncateStyle = {
       minWidth: 0,
@@ -45,20 +47,23 @@ export const EnhancedCard = forwardRef<HTMLElement, EnhancedCardProps>(
           height: '100%',
           display: 'flex',
           flexDirection: 'column',
-          borderRadius: 2,
-          backgroundColor: isDark ? '#282a36' : '#ffffff',
+          borderRadius: 'var(--card-radius, 8px)',
+          border: 'var(--card-border, none)',
+          boxShadow: 'var(--shadow-card, none)',
+          backgroundColor: `var(--card-background-color, ${fallbackBg})`,
+          overflow: 'hidden',
         }}
         ref={ref}
       >
         <Box
           sx={{
-            px: 2,
-            py: 1,
+            px: 2.25,
+            py: 1.5,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            borderBottom: 1,
-            borderColor: 'divider',
+            borderBottom:
+              '1px solid var(--card-divider-color, var(--divider-color))',
           }}
         >
           <Box
@@ -75,12 +80,12 @@ export const EnhancedCard = forwardRef<HTMLElement, EnhancedCardProps>(
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                borderRadius: 1.5,
+                borderRadius: 'var(--inner-radius, 10px)',
                 width: 38,
                 height: 38,
                 mr: 1.5,
                 flexShrink: 0,
-                backgroundColor: alpha(theme.palette[iconColor].main, 0.12),
+                backgroundColor: alpha(theme.palette[iconColor].main, 0.14),
                 color: theme.palette[iconColor].main,
               }}
             >
@@ -111,7 +116,7 @@ export const EnhancedCard = forwardRef<HTMLElement, EnhancedCardProps>(
             flex: 1,
             display: 'flex',
             flexDirection: 'column',
-            p: noContentPadding ? 0 : 2,
+            p: noContentPadding ? 0 : 2.25,
             ...(minHeight && { minHeight }),
           }}
         >

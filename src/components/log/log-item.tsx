@@ -7,6 +7,10 @@ import { buildRegex } from '@/utils/search-matcher'
 const Item = styled(Box)(({ theme: { palette, typography } }) => ({
   padding: '8px 0',
   margin: '0 12px',
+  '[data-theme-preset="new"] &': {
+    padding: '10px 0',
+    margin: '0 24px',
+  },
   lineHeight: 1.35,
   borderBottom: `1px solid ${palette.divider}`,
   fontSize: '0.875rem',

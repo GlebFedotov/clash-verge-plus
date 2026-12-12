@@ -1,4 +1,5 @@
 use crate::core::notify::NoticeStatus;
+pub mod app_routing;
 mod chain;
 pub mod field;
 mod merge;
@@ -885,6 +886,7 @@ pub async fn enhance(
     let result_map = HashMap::new();
 
     let config = process_seq_items(config, rules_item, proxies_item, groups_item);
+    let config = app_routing::apply_app_routing_enhancement(config).await;
     let exists_keys = use_keys(&config).collect::<Vec<_>>();
     let gui_tun_keys = gui_tun_keys(&clash_config);
 
@@ -902,6 +904,7 @@ pub async fn enhance(
 
     let config = apply_builtin_scripts(config, enable_builtin);
     let config = use_tun(config, enable_tun);
+    let config = app_routing::apply_dns_hygiene_enhancement(config).await;
     let (config, dns_settings) = apply_dns_settings(config, enable_dns_settings).await;
 
     let authoritative = AuthoritativeFields::capture(&config, &gui_tun_keys, dns_settings);

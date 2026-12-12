@@ -94,7 +94,11 @@
     "appearance": {
       "light": "Светлая",
       "dark": "Тёмная",
-      "system": "Системная"
+      "system": "Системная",
+      "presets": {
+        "default": "Классика",
+        "new": "New"
+      }
     },
     "clash": {
       "title": "Настройки Clash",
@@ -169,6 +173,8 @@
         "fields": {
           "language": "Язык",
           "themeMode": "Цветовая тема",
+          "themePreset": "Стиль интерфейса",
+          "frostedGlass": "Матовое стекло",
           "trayClickEvent": "Событие при щелчке по иконке в трее",
           "copyEnvType": "Скопировать тип Env",
           "startPage": "Главная страница",
@@ -204,12 +210,17 @@
           "liteModeSettings": "Настройки режима LightWeight",
           "exit": "Выход",
           "exportDiagnostics": "Экспорт диагностической информации",
-          "vergeVersion": "Версия Clash Verge Rev"
+          "vergeVersion": "Версия Clash Verge+"
         }
       },
       "theme": {
         "title": "Настройки темы",
         "fields": {
+          "themePreset": "Стиль интерфейса",
+          "frostedGlass": "Матовое стекло (blur)",
+          "accentColor": "Акцентный цвет",
+          "accentColorHint": "Все оттенки и поверхности подстроятся",
+          "accentAutoNotice": "Второстепенные цвета и яркость поверхностей автоматически подстраиваются под выбранный акцент.",
           "primaryColor": "Основной цвет",
           "secondaryColor": "Вторичный цвет",
           "primaryText": "Основной текст",

@@ -4,9 +4,15 @@ import { open } from '@tauri-apps/plugin-dialog'
 import { useCallback, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { DialogRef, TooltipIcon } from '@/components/base'
+import {
+  DialogRef,
+  Switch,
+  TooltipIcon,
+  switchChangeValue,
+} from '@/components/base'
 import { useVerge } from '@/hooks/use-verge'
 import { navigationItems } from '@/pages/_navigation-meta'
+import { resolveThemePreset } from '@/pages/_theme'
 import { copyClashEnv } from '@/services/cmds'
 import { supportedLanguages } from '@/services/i18n'
 import { mutate } from '@/services/mutate'
@@ -21,6 +27,7 @@ import { LayoutViewer } from './mods/layout-viewer'
 import { MiscViewer } from './mods/misc-viewer'
 import { SettingItem, SettingList } from './mods/setting-comp'
 import { ThemeModeSwitch } from './mods/theme-mode-switch'
+import { ThemePresetSwitch } from './mods/theme-preset-switch'
 import { ThemeViewer } from './mods/theme-viewer'
 import { UpdateViewer } from './mods/update-viewer'
 
@@ -57,6 +64,7 @@ const SettingVergeBasic = ({ onError }: Props) => {
   const { verge, patchVerge, mutateVerge } = useVerge()
   const {
     theme_mode,
+    theme_setting,
     language,
     tray_event,
     env_type,
@@ -134,6 +142,66 @@ const SettingVergeBasic = ({ onError }: Props) => {
           <ThemeModeSwitch />
         </GuardState>
       </SettingItem>
+
+      <SettingItem
+        data-setting-target="settings.components.verge.basic.fields.themePreset"
+        label={t('settings.components.verge.basic.fields.themePreset')}
+      >
+        <GuardState
+          value={resolveThemePreset(theme_setting?.theme_preset)}
+          onCatch={onError}
+          onChange={(preset) =>
+            onChangeData({
+              theme_setting: {
+                ...(theme_setting ?? {}),
+                theme_preset: preset,
+              },
+            })
+          }
+          onGuard={(preset) =>
+            patchVerge({
+              theme_setting: {
+                ...(theme_setting ?? {}),
+                theme_preset: preset,
+              },
+            })
+          }
+        >
+          <ThemePresetSwitch />
+        </GuardState>
+      </SettingItem>
+
+      {resolveThemePreset(theme_setting?.theme_preset) === 'new' && (
+        <SettingItem
+          data-setting-target="settings.components.verge.basic.fields.frostedGlass"
+          label={t('settings.components.verge.basic.fields.frostedGlass')}
+        >
+          <GuardState
+            value={theme_setting?.frosted_glass ?? true}
+            valueProps="checked"
+            onCatch={onError}
+            onFormat={switchChangeValue}
+            onChange={(checked) =>
+              onChangeData({
+                theme_setting: {
+                  ...(theme_setting ?? {}),
+                  frosted_glass: checked,
+                },
+              })
+            }
+            onGuard={(checked) =>
+              patchVerge({
+                theme_setting: {
+                  ...(theme_setting ?? {}),
+                  frosted_glass: checked,
+                },
+              })
+            }
+          >
+            <Switch edge="end" />
+          </GuardState>
+        </SettingItem>
+      )}
 
       {OS !== 'linux' && (
         <SettingItem

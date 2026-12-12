@@ -94,7 +94,11 @@
     "appearance": {
       "light": "Light",
       "dark": "Dark",
-      "system": "System"
+      "system": "System",
+      "presets": {
+        "default": "Classic",
+        "new": "New"
+      }
     },
     "clash": {
       "title": "Clash Setting",
@@ -169,6 +173,8 @@
         "fields": {
           "language": "Language",
           "themeMode": "Theme Mode",
+          "themePreset": "UI Style Preset",
+          "frostedGlass": "Frosted Glass Popups",
           "trayClickEvent": "Tray Click Event",
           "copyEnvType": "Copy Env Type",
           "startPage": "Start Page",
@@ -204,12 +210,17 @@
           "liteModeSettings": "LightWeight Mode Settings",
           "exit": "Exit",
           "exportDiagnostics": "Export Diagnostic Info",
-          "vergeVersion": "Verge Version"
+          "vergeVersion": "Clash Verge+ Version"
         }
       },
       "theme": {
         "title": "Theme Setting",
         "fields": {
+          "themePreset": "Style Preset",
+          "frostedGlass": "Frosted Glass Effect",
+          "accentColor": "Accent Color",
+          "accentColorHint": "Automatically adapts all surfaces & shades",
+          "accentAutoNotice": "Secondary colors and tonal surfaces automatically harmonize with your chosen accent.",
           "primaryColor": "Primary Color",
           "secondaryColor": "Secondary Color",
           "primaryText": "Primary Text",

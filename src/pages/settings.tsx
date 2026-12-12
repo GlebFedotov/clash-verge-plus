@@ -90,24 +90,30 @@ const SettingPage = () => {
           {results}
           <Grid
             container
-            spacing={1.5}
+            spacing={2}
             columns={{ xs: 6, sm: 6, md: 12 }}
             sx={{ display: hidden ? 'none' : undefined }}
           >
             <Grid size={6}>
               <Box
                 sx={{
-                  borderRadius: 2,
-                  marginBottom: 1.5,
-                  backgroundColor: isDark ? '#282a36' : '#ffffff',
+                  borderRadius: 'var(--card-radius, 8px)',
+                  border: 'var(--card-border, none)',
+                  boxShadow: 'var(--shadow-card, none)',
+                  overflow: 'hidden',
+                  marginBottom: 2,
+                  backgroundColor: `var(--card-background-color, ${isDark ? '#282a36' : '#ffffff'})`,
                 }}
               >
                 <SettingSystem onError={onError} />
               </Box>
               <Box
                 sx={{
-                  borderRadius: 2,
-                  backgroundColor: isDark ? '#282a36' : '#ffffff',
+                  borderRadius: 'var(--card-radius, 8px)',
+                  border: 'var(--card-border, none)',
+                  boxShadow: 'var(--shadow-card, none)',
+                  overflow: 'hidden',
+                  backgroundColor: `var(--card-background-color, ${isDark ? '#282a36' : '#ffffff'})`,
                 }}
               >
                 <SettingClash onError={onError} />
@@ -116,17 +122,23 @@ const SettingPage = () => {
             <Grid size={6}>
               <Box
                 sx={{
-                  borderRadius: 2,
-                  marginBottom: 1.5,
-                  backgroundColor: isDark ? '#282a36' : '#ffffff',
+                  borderRadius: 'var(--card-radius, 8px)',
+                  border: 'var(--card-border, none)',
+                  boxShadow: 'var(--shadow-card, none)',
+                  overflow: 'hidden',
+                  marginBottom: 2,
+                  backgroundColor: `var(--card-background-color, ${isDark ? '#282a36' : '#ffffff'})`,
                 }}
               >
                 <SettingVergeBasic onError={onError} />
               </Box>
               <Box
                 sx={{
-                  borderRadius: 2,
-                  backgroundColor: isDark ? '#282a36' : '#ffffff',
+                  borderRadius: 'var(--card-radius, 8px)',
+                  border: 'var(--card-border, none)',
+                  boxShadow: 'var(--shadow-card, none)',
+                  overflow: 'hidden',
+                  backgroundColor: `var(--card-background-color, ${isDark ? '#282a36' : '#ffffff'})`,
                 }}
               >
                 <SettingVergeAdvanced onError={onError} />

@@ -62,7 +62,12 @@ const iconStyle: Pick<SvgIconProps, 'sx'> = {
 }
 const valStyle: Pick<TypographyProps, 'component' | 'sx'> = {
   component: 'span',
-  sx: { flex: '1 1 56px', userSelect: 'none', textAlign: 'center' },
+  sx: {
+    flex: '1 1 56px',
+    userSelect: 'none',
+    textAlign: 'center',
+    fontVariantNumeric: 'tabular-nums',
+  },
 }
 const unitStyle: Pick<TypographyProps, 'component' | 'color' | 'sx'> = {
   component: 'span',

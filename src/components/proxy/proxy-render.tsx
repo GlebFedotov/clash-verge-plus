@@ -60,7 +60,9 @@ const ProxyGroupHeader = (props: RenderProps) => {
   const headerId = useId()
   const mode = useThemeMode()
   const isDark = mode === 'dark'
-  const itembackgroundcolor = isDark ? '#282A36' : '#ffffff'
+  const itembackgroundcolor = `var(--card-background-color, ${
+    isDark ? '#282A36' : '#ffffff'
+  })`
   const iconCachePath = useIconCache({
     icon: group.icon,
     cacheKey: group.name.replaceAll(' ', ''),
@@ -131,7 +133,7 @@ const ProxyGroupHeader = (props: RenderProps) => {
             sx: {
               display: 'flex',
               alignItems: 'center',
-              color: '#ccc',
+              color: 'text.secondary',
             },
           },
         }}
@@ -188,7 +190,14 @@ const ProxyGroupHeader = (props: RenderProps) => {
   )
 
   return (
-    <div style={{ padding: '4px 8px' }}>
+    <Box
+      sx={{
+        padding: '4px 8px',
+        '[data-theme-preset="new"] &': {
+          padding: '6px 24px',
+        },
+      }}
+    >
       <ListItemButton
         dense
         sx={{
@@ -200,7 +209,7 @@ const ProxyGroupHeader = (props: RenderProps) => {
         style={{
           background: itembackgroundcolor,
           height: '100%',
-          borderRadius: '8px',
+          borderRadius: 'var(--card-radius, 8px)',
         }}
         onClick={() => {
           if (headState?.open) {
@@ -217,7 +226,7 @@ const ProxyGroupHeader = (props: RenderProps) => {
           </Box>
         </Box>
       </ListItemButton>
-    </div>
+    </Box>
   )
 }
 
@@ -266,7 +275,13 @@ export const ProxyRender = memo(function ProxyRender(props: RenderProps) {
   if (type === 1) {
     return (
       <ProxyHead
-        sx={{ pl: 2, pr: 3, mt: 0.5, mb: 1 }}
+        sx={{
+          pl: 2,
+          pr: 3,
+          mt: 0.5,
+          mb: 1,
+          '[data-theme-preset="new"] &': { px: 3, mt: 1, mb: 1.25 },
+        }}
         url={group.testUrl!}
         groupName={group.name}
         headState={headState!}
@@ -284,7 +299,11 @@ export const ProxyRender = memo(function ProxyRender(props: RenderProps) {
         member={member!.member}
         selected={group.now === member?.member.ref.name}
         showType={headState?.showType}
-        sx={{ py: 0, pl: 2 }}
+        sx={{
+          py: 0,
+          pl: 2,
+          '[data-theme-preset="new"] &': { px: 3 },
+        }}
         onClick={(nextMember) => onChangeProxy(group, nextMember)}
       />
     )
@@ -304,6 +323,10 @@ export const ProxyRender = memo(function ProxyRender(props: RenderProps) {
           gap: 1,
           px: 2,
           gridTemplateColumns: `repeat(${item.col! || 2}, 1fr)`,
+          '[data-theme-preset="new"] &': {
+            px: 3,
+            gap: 1.25,
+          },
         }}
       >
         {memberColItemsMemo}

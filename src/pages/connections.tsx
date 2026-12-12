@@ -247,6 +247,11 @@ const ConnectionsPage = () => {
           position: 'sticky',
           top: 0,
           zIndex: 2,
+          '[data-theme-preset="new"] &': {
+            pt: 2,
+            mb: 1,
+            mx: '24px',
+          },
         }}
       >
         <ButtonGroup sx={{ mr: 1, flexBasis: 'content' }}>

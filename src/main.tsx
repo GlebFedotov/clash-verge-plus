@@ -1,3 +1,4 @@
+import '@fontsource-variable/inter'
 import './assets/styles/index.scss'
 
 import { ResizeObserver } from '@juggle/resize-observer'

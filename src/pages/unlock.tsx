@@ -273,18 +273,25 @@ const UnlockPage = () => {
           <BaseEmpty textKey="tests.unlock.page.empty" />
         </Box>
       ) : (
-        <Grid container spacing={1.5} columns={{ xs: 1, sm: 2, md: 3 }}>
+        <Grid container spacing={2} columns={{ xs: 1, sm: 2, md: 3 }}>
           {unlockItems.map((item) => (
             <Grid size={1} key={item.name}>
               <Card
                 variant="outlined"
                 sx={{
                   height: '100%',
-                  borderRadius: 2,
+                  borderRadius: 'var(--card-radius, 8px)',
+                  borderColor: 'var(--border-color)',
                   borderLeft: `4px solid ${getStatusBorderColor(item.status)}`,
-                  backgroundColor: isDark ? '#282a36' : '#ffffff',
+                  backgroundColor: `var(--card-background-color, ${isDark ? '#282a36' : '#ffffff'})`,
+                  boxShadow: 'var(--shadow-card, none)',
                   position: 'relative',
                   overflow: 'hidden',
+                  transition: 'none',
+                  '[data-theme-preset="new"] &': {
+                    border: 'none',
+                    boxShadow: `inset 4px 0 0 ${getStatusBorderColor(item.status)}`,
+                  },
                   '&:hover': {
                     backgroundColor: isDark
                       ? alpha(theme.palette.primary.dark, 0.05)
@@ -294,7 +301,7 @@ const UnlockPage = () => {
                   flexDirection: 'column',
                 }}
               >
-                <Box sx={{ p: 1.3, flex: 1 }}>
+                <Box sx={{ p: 2, flex: 1 }}>
                   <Box
                     sx={{
                       display: 'flex',
@@ -383,7 +390,7 @@ const UnlockPage = () => {
                   }}
                 />
 
-                <Box sx={{ px: 1.5, py: 0.2 }}>
+                <Box sx={{ px: 2, py: 0.75 }}>
                   <Typography
                     variant="caption"
                     sx={{

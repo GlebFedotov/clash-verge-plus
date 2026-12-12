@@ -37,6 +37,7 @@ interface SwitchRowProps {
   onToggle: (value: boolean) => Promise<boolean | void>
   onError?: (err: Error) => void
   highlight?: boolean
+  compact?: boolean
 }
 
 /**
@@ -53,6 +54,7 @@ const SwitchRow = ({
   onToggle,
   onError,
   highlight,
+  compact = false,
 }: SwitchRowProps) => {
   const theme = useTheme()
   const [checked, setChecked] = useState(active)
@@ -86,17 +88,27 @@ const SwitchRow = ({
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        p: 1,
-        pr: 2,
-        borderRadius: 1.5,
+        px: compact ? 1.5 : 2,
+        py: compact ? 1 : 0.75,
+        borderRadius: compact ? '6px' : 0,
         bgcolor: highlight
-          ? alpha(theme.palette.success.main, 0.07)
+          ? alpha(theme.palette.success.main, 0.08)
           : 'transparent',
         opacity: disabled ? 0.6 : 1,
-        transition: 'background-color 0.3s',
+        transition: 'background-color 200ms ease',
+        '[data-theme-preset="new"] &': compact
+          ? {
+              borderRadius: '8px',
+            }
+          : {
+              mx: 1,
+              px: 1.25,
+              py: 0.9,
+              borderRadius: '10px',
+            },
       }}
     >
-      <Box sx={{ display: 'flex', alignItems: 'center' }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
         {active ? (
           <PlayCircleOutlineRounded sx={{ color: 'success.main', mr: 1 }} />
         ) : (
@@ -118,7 +130,7 @@ const SwitchRow = ({
       </Box>
 
       <Switch
-        edge="end"
+        edge={compact ? false : 'end'}
         disabled={disabled}
         checked={checked}
         onChange={handleChange}
@@ -180,7 +192,7 @@ const ProxyControlSwitches = ({
   const isTunMode = label === t('settings.sections.system.toggles.tunMode')
 
   return (
-    <Box sx={{ width: '100%', pr: noRightPadding ? 1 : 2 }}>
+    <Box sx={{ width: '100%' }}>
       {isSystemProxyMode && (
         <SwitchRow
           label={t('settings.sections.proxyControl.fields.systemProxy')}
@@ -190,6 +202,7 @@ const ProxyControlSwitches = ({
           onToggle={handleSystemProxyToggle}
           onError={onError}
           highlight={systemProxyIndicator}
+          compact={noRightPadding}
         />
       )}
 
@@ -202,6 +215,7 @@ const ProxyControlSwitches = ({
           onToggle={handleTunToggle}
           onError={onError}
           highlight={(enable_tun_mode && isTunModeAvailable) || false}
+          compact={noRightPadding}
           extraIcons={
             <>
               {!isTunModeAvailable && (

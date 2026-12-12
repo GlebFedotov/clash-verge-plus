@@ -39,12 +39,12 @@ const Widget = styled(Box)(() => ({
 const TypeBox = styled('span')(({ theme }) => ({
   display: 'inline-block',
   border: '1px solid #ccc',
-  borderColor: alpha(theme.palette.text.secondary, 0.36),
-  color: alpha(theme.palette.text.secondary, 0.42),
+  borderColor: alpha(theme.palette.text.secondary, 0.45),
+  color: alpha(theme.palette.text.secondary, 0.85),
   borderRadius: 4,
   fontSize: 10,
   marginRight: '4px',
-  padding: '0 2px',
+  padding: '0 3px',
   lineHeight: 1.25,
 }))
 
@@ -71,9 +71,11 @@ export const ProxyItem = (props: Props) => {
         selected={!unresolved && selected}
         onClick={unresolved ? undefined : () => onClick?.(member)}
         sx={[
-          { borderRadius: 1 },
+          { borderRadius: 'var(--inner-radius, 8px)' },
           ({ palette: { mode, primary } }) => {
-            const bgcolor = mode === 'light' ? '#ffffff' : '#24252f'
+            const bgcolor = `var(--card-background-color, ${
+              mode === 'light' ? '#ffffff' : '#24252f'
+            })`
             const selectColor = mode === 'light' ? primary.main : primary.light
             const showDelay = delayValue > 0
 
@@ -82,17 +84,18 @@ export const ProxyItem = (props: Props) => {
               '&:hover .the-delay': { display: showDelay ? 'block' : 'none' },
               '&:hover .the-icon': { display: 'none' },
               '&.Mui-selected': {
-                width: `calc(100% + 3px)`,
-                marginLeft: `-3px`,
-                borderLeft: `3px solid ${selectColor}`,
+                boxShadow: `inset 3px 0 0 ${selectColor}`,
                 bgcolor:
                   mode === 'light'
-                    ? alpha(primary.main, 0.15)
-                    : alpha(primary.main, 0.35),
+                    ? alpha(primary.main, 0.14)
+                    : alpha(primary.main, 0.24),
               },
               backgroundColor: bgcolor,
               marginBottom: '8px',
               height: '40px',
+              '[data-theme-preset="new"] &': {
+                height: '44px',
+              },
             }
           },
         ]}

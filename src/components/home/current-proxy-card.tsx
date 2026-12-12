@@ -435,6 +435,15 @@ const PersistentSelect = ({
             sx={{
               maxHeight: `var(--proxy-menu-max-height, ${PROXY_MENU_MAX_HEIGHT}px)`,
               overflow: 'auto',
+              '[data-theme-preset="new"] &': {
+                borderRadius: '14px',
+                backgroundImage: 'none',
+                backgroundColor: 'var(--glass-bg)',
+                backdropFilter: 'var(--glass-backdrop)',
+                WebkitBackdropFilter: 'var(--glass-backdrop)',
+                border: 'var(--glass-border)',
+                boxShadow: 'var(--shadow-dialog)',
+              },
             }}
           >
             <MenuList
@@ -1055,7 +1064,6 @@ export const CurrentProxyCard = () => {
             variant="outlined"
             size="small"
             onClick={goToProxies}
-            sx={{ borderRadius: 1.5 }}
             endIcon={<ChevronRight fontSize="small" />}
           >
             {t('layout.components.navigation.tabs.proxies')}
@@ -1072,11 +1080,15 @@ export const CurrentProxyCard = () => {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              p: 1,
-              mb: 2,
-              borderRadius: 1,
-              bgcolor: alpha(theme.palette.primary.main, 0.05),
+              px: 1.5,
+              py: 1.25,
+              mb: 1.5,
+              borderRadius: 'var(--inner-radius, 8px)',
+              bgcolor: `var(--inset-background-color, ${alpha(theme.palette.primary.main, 0.05)})`,
               border: `1px solid ${alpha(theme.palette.primary.main, 0.1)}`,
+              '[data-theme-preset="new"] &': {
+                border: 'none',
+              },
             }}
           >
             <Box sx={{ minWidth: 0, flex: 1 }}>

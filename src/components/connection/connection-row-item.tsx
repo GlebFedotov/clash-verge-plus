@@ -1,5 +1,5 @@
 import { CloseRounded } from '@mui/icons-material'
-import { IconButton } from '@mui/material'
+import { Box, IconButton } from '@mui/material'
 import { useLockFn } from 'ahooks'
 import { memo, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -28,16 +28,20 @@ const tagStyle = {
   whiteSpace: 'nowrap',
 } as const
 
-const itemStyle = {
+const itemSx = {
   boxSizing: 'border-box',
   minHeight: 56,
   display: 'flex',
   alignItems: 'center',
-  gap: 8,
+  gap: '8px',
   padding: '6px 48px 6px 12px',
   borderBottom: '1px solid var(--divider-color)',
   position: 'relative',
   overflow: 'hidden',
+  '[data-theme-preset="new"] &': {
+    minHeight: 62,
+    padding: '10px 56px 10px 24px',
+  },
 } as const
 
 const contentStyle = {
@@ -81,7 +85,7 @@ export const ConnectionRowItem = memo(
     const showTraffic = row.uploadSpeed >= 100 || row.downloadSpeed >= 100
 
     return (
-      <div style={itemStyle}>
+      <Box sx={itemSx}>
         <div style={contentStyle} onClick={handleShowDetail}>
           <div style={primaryStyle}>{row.host}</div>
           <div style={tagsStyle}>
@@ -121,7 +125,7 @@ export const ConnectionRowItem = memo(
             <CloseRounded fontSize="small" />
           </IconButton>
         )}
-      </div>
+      </Box>
     )
   },
   (prev, next) =>

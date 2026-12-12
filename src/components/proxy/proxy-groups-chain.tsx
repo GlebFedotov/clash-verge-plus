@@ -251,8 +251,9 @@ function ProxyVirtualList({
   onChangeProxy: (group: ProxyGroupView, member: ResolvedProxyMember) => void
 }) {
   const theme = useTheme()
-  const stickyBackground =
+  const stickyBackground = `var(--page-background-color, ${
     theme.palette.mode === 'dark' ? '#1e1f27' : 'var(--background-color)'
+  })`
 
   return (
     <div ref={parentRef} style={{ height, overflow: 'auto' }}>

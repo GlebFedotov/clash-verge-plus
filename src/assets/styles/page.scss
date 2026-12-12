@@ -13,7 +13,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    border-bottom: 1px solid var(--divider-color);
+    border-bottom: 1px solid var(--shell-divider-color, var(--divider-color));
   }
 
   .base-container {
@@ -46,5 +46,22 @@
         }
       }
     }
+  }
+}
+
+[data-theme-preset="new"] .base-page > header {
+  flex: 0 0 60px;
+  padding: 0 24px;
+}
+
+[data-theme-preset="new"] .base-page .base-container {
+  border-top-left-radius: var(--page-corner-radius, 18px);
+}
+
+[data-theme-preset="new"] .base-page .base-container:not(.no-padding) > section {
+  padding: 20px 24px 24px;
+
+  .base-content {
+    width: 100%;
   }
 }

@@ -125,9 +125,11 @@ export const LayoutSidebar = (props: LayoutSidebarProps) => {
         <div
           data-tauri-drag-region="true"
           style={{
-            height: '27px',
+            height: '36px',
             display: 'flex',
-            justifyContent: 'space-between',
+            alignItems: 'center',
+            justifyContent: 'flex-start',
+            width: '100%',
           }}
         >
           <SvgIcon
@@ -135,13 +137,55 @@ export const LayoutSidebar = (props: LayoutSidebarProps) => {
             style={{
               height: '36px',
               width: '36px',
-              marginTop: '-3px',
-              marginRight: '5px',
-              marginLeft: '-3px',
+              marginRight: '8px',
+              flexShrink: 0,
             }}
             inheritViewBox
           />
-          <LogoSvg fill={isDark ? 'white' : 'black'} />
+          <LogoSvg
+            className="the-logo-wordmark"
+            fill={isDark ? 'white' : 'black'}
+            style={{
+              width: '117px',
+              height: '27px',
+              flexShrink: 0,
+            }}
+          />
+          {!isCollapsed && (
+            <Box
+              component="span"
+              className="the-logo-plus"
+              aria-hidden="true"
+              sx={{
+                ml: '6px',
+                width: '18px',
+                height: '18px',
+                borderRadius: '50%',
+                bgcolor: 'primary.main',
+                color: 'primary.contrastText',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+                userSelect: 'none',
+              }}
+            >
+              <svg
+                width="10"
+                height="10"
+                viewBox="0 0 10 10"
+                fill="none"
+                style={{ width: '10px', height: '10px', display: 'block' }}
+              >
+                <path
+                  d="M5 1.75V8.25M1.75 5H8.25"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </Box>
+          )}
         </div>
         <UpdateButton className="the-newbtn" />
       </div>
@@ -190,7 +234,6 @@ export const LayoutSidebar = (props: LayoutSidebarProps) => {
               }
             : undefined
         }
-        transitionDuration={200}
         slotProps={{
           list: {
             sx: { py: 0.5 },

@@ -30,17 +30,10 @@ const filterBaseOriginsForUI = (origins: string[]) => {
 }
 
 const buttonStyle = {
-  borderRadius: '8px',
+  borderRadius: 'var(--button-radius, 8px)',
   textTransform: 'none',
-  boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
-  transition: 'all 0.3s ease',
-  '&:hover': {
-    boxShadow: '0 4px 8px rgba(0,0,0,0.15)',
-    transform: 'translateY(-1px)',
-  },
-  '&:active': {
-    transform: 'translateY(0)',
-  },
+  boxShadow: 'none',
+  transition: 'none',
 }
 
 const addButtonStyle = {
@@ -270,22 +263,20 @@ export const HeaderConfiguration = forwardRef<ClashHeaderConfigingRef>(
                 {t('settings.sections.externalCors.actions.add')}
               </Button>
 
-              <div
-                style={{
-                  marginTop: 12,
-                  padding: 8,
-                  backgroundColor: '#f5f5f5',
-                  borderRadius: 4,
+              <Box
+                sx={{
+                  mt: 1.5,
+                  p: 1.25,
+                  bgcolor: 'var(--inset-background-color, action.hover)',
+                  borderRadius: 'var(--inner-radius, 8px)',
+                  color: 'text.secondary',
+                  fontSize: 12,
                 }}
               >
-                <div
-                  style={{ color: '#666', fontSize: 12, fontStyle: 'italic' }}
-                >
-                  {t('settings.sections.externalCors.messages.alwaysIncluded', {
-                    urls: DEV_URLS.join(', '),
-                  })}
-                </div>
-              </div>
+                {t('settings.sections.externalCors.messages.alwaysIncluded', {
+                  urls: DEV_URLS.join(', '),
+                })}
+              </Box>
             </div>
           </ListItem>
         </List>

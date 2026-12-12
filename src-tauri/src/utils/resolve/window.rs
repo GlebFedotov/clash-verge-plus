@@ -13,6 +13,11 @@ const LIGHT_BACKGROUND_COLOR: Color = Color(245, 245, 245, 255); // #F5F5F5
 const DARK_BACKGROUND_HEX: &str = "#2E303D";
 const LIGHT_BACKGROUND_HEX: &str = "#F5F5F5";
 
+const NEW_DARK_BG_COLOR: Color = Color(18, 20, 27, 255); // #12141B
+const NEW_LIGHT_BG_COLOR: Color = Color(247, 249, 252, 255); // #F7F9FC
+const NEW_DARK_BG_HEX: &str = "#12141B";
+const NEW_LIGHT_BG_HEX: &str = "#F7F9FC";
+
 const DEFAULT_WIDTH: f64 = 940.0;
 const DEFAULT_HEIGHT: f64 = 700.0;
 
@@ -68,20 +73,41 @@ pub async fn build_new_window() -> Result<WebviewWindow, String> {
         _ => !matches!(detect_system_theme().ok(), Some(SystemTheme::Light)),
     };
 
-    let background_color = if prefers_dark_background {
-        DARK_BACKGROUND_COLOR
-    } else {
-        LIGHT_BACKGROUND_COLOR
+    let preset = latest
+        .theme_setting
+        .as_ref()
+        .and_then(|t| t.theme_preset.as_deref())
+        .unwrap_or("default");
+
+    let (dark_bg_color, light_bg_color, dark_bg_hex, light_bg_hex) = match preset {
+        "new" | "material-you" => (
+            NEW_DARK_BG_COLOR,
+            NEW_LIGHT_BG_COLOR,
+            NEW_DARK_BG_HEX,
+            NEW_LIGHT_BG_HEX,
+        ),
+        _ => (
+            DARK_BACKGROUND_COLOR,
+            LIGHT_BACKGROUND_COLOR,
+            DARK_BACKGROUND_HEX,
+            LIGHT_BACKGROUND_HEX,
+        ),
     };
 
-    let initial_script = build_window_initial_script(initial_theme_mode, DARK_BACKGROUND_HEX, LIGHT_BACKGROUND_HEX);
+    let background_color = if prefers_dark_background {
+        dark_bg_color
+    } else {
+        light_bg_color
+    };
+
+    let initial_script = build_window_initial_script(initial_theme_mode, dark_bg_hex, light_bg_hex);
 
     let mut builder = tauri::WebviewWindowBuilder::new(
         app_handle,
         "main", /* the unique window label */
         tauri::WebviewUrl::App(start_page.into()),
     )
-    .title("Clash Verge")
+    .title("Clash Verge+")
     .center()
     .decorations(DEFAULT_DECORATIONS)
     .fullscreen(false)

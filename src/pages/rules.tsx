@@ -10,6 +10,7 @@ import {
   type VirtualListHandle,
 } from '@/components/base'
 import { ScrollTopButton } from '@/components/layout/scroll-top-button'
+import { AppRoutingButton } from '@/components/rule/app-routing/app-routing-button'
 import { ProviderButton } from '@/components/rule/provider-button'
 import RuleItem from '@/components/rule/rule-item'
 import { usePageSearch } from '@/hooks/use-page-search'
@@ -61,6 +62,12 @@ const RulesPage = () => {
       }}
       header={
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <AppRoutingButton
+            onApplied={() => {
+              void refreshRules()
+              void refreshRuleProviders()
+            }}
+          />
           <ProviderButton />
         </Box>
       }
@@ -73,6 +80,12 @@ const RulesPage = () => {
           height: '36px',
           display: 'flex',
           alignItems: 'center',
+          '[data-theme-preset="new"] &': {
+            pt: 2,
+            mb: 1,
+            mx: '24px',
+            height: 'auto',
+          },
         }}
       >
         <BaseSearchBox

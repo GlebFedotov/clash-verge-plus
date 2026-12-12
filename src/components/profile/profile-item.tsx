@@ -808,7 +808,7 @@ const ProfileItemBase = (props: ProfileItemProps) => {
                       cursor: 'pointer',
                       display: 'inline-block',
                       borderBottom: '1px dashed transparent',
-                      transition: 'all 0.2s',
+                      transition: 'none',
                       '&:hover': {
                         borderBottomColor: 'primary.main',
                         color: 'primary.main',
@@ -854,7 +854,6 @@ const ProfileItemBase = (props: ProfileItemProps) => {
         onClose={() => setAnchorEl(null)}
         anchorPosition={position}
         anchorReference="anchorPosition"
-        transitionDuration={225}
         slotProps={{ list: { sx: { py: 0.5 } } }}
         onContextMenu={(e) => {
           setAnchorEl(null)

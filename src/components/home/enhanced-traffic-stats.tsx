@@ -67,17 +67,19 @@ const CompactStatCard = memo(
         sx={{
           display: 'flex',
           alignItems: 'center',
-          borderRadius: 2,
-          bgcolor: alpha(colorValue, 0.05),
+          borderRadius: 'var(--inner-radius, 12px)',
+          bgcolor: alpha(colorValue, 0.06),
           border: `1px solid ${alpha(colorValue, 0.15)}`,
-          padding: '8px',
-          transition: 'all 0.2s ease-in-out',
+          '[data-theme-preset="new"] &': {
+            borderColor: 'transparent',
+          },
+          px: 1.25,
+          py: 1,
+          transition: 'none',
           cursor: onClick ? 'pointer' : 'default',
           '&:hover': onClick
             ? {
-                bgcolor: alpha(colorValue, 0.1),
-                border: `1px solid ${alpha(colorValue, 0.3)}`,
-                boxShadow: `0 4px 8px rgba(0,0,0,0.05)`,
+                bgcolor: alpha(colorValue, 0.12),
               }
             : {},
         }}
@@ -247,6 +249,11 @@ export const EnhancedTrafficStats = () => {
           border: `1px solid ${alpha(theme.palette.divider, 0.2)}`,
           borderRadius: 2,
           overflow: 'hidden',
+          '[data-theme-preset="new"] &': {
+            borderColor: 'transparent',
+            borderRadius: 'var(--inner-radius, 10px)',
+            bgcolor: 'var(--inset-background-color)',
+          },
         }}
         onClick={() => trafficRef.current?.toggleStyle()}
       >

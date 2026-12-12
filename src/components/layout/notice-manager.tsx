@@ -340,7 +340,16 @@ export const NoticeManager: React.FC<NoticeManagerProps> = ({ position }) => {
           <Alert
             severity={notice.type}
             variant="filled"
-            sx={{ width: '100%' }}
+            sx={{
+              width: '100%',
+              '[data-theme-preset="new"] &': {
+                borderRadius: '14px',
+                backdropFilter: 'var(--glass-backdrop)',
+                WebkitBackdropFilter: 'var(--glass-backdrop)',
+                border: 'var(--glass-border)',
+                boxShadow: 'var(--shadow-dialog)',
+              },
+            }}
             onContextMenu={(event) => {
               event.preventDefault()
               event.stopPropagation()

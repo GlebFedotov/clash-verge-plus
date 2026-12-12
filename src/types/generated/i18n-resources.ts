@@ -718,6 +718,159 @@ export interface TranslationResources {
         }
       }
       page: {
+        appRouting: {
+          addAnticheat: string
+          addAnticheatHint: string
+          addButton: string
+          addCustomSourceTooltip: string
+          addLauncher: string
+          addLauncherHint: string
+          addStarterPackButton: string
+          advanced: {
+            addFolderBtn: string
+            autoGroup: string
+            customFolderPlaceholder: string
+            customGameFolders: string
+            gameDnsHygiene: string
+            gamesGroupLabel: string
+            independentServices: string
+            mainGroupLabel: string
+            matchByFolder: string
+            onlineGamesProvider: string
+            steamDownloadsDirect: string
+            strictGeneral: string
+            strictGeneralHint: string
+          }
+          advancedSettings: string
+          applyButton: string
+          applying: string
+          badges: {
+            added: string
+            installed: string
+            running: string
+          }
+          blockNamePlaceholder: string
+          cardSubtitles: {
+            byInstallFolder: string
+            loadsOnAdd: string
+            rulesShort: string
+            runningNow: string
+            serviceDomains: string
+          }
+          categories: {
+            ai: string
+            all: string
+            anticheat: string
+            app: string
+            game: string
+            geosite: string
+            installed: string
+            launcher: string
+            online: string
+          }
+          categorySingular: {
+            ai: string
+            anticheat: string
+            app: string
+            game: string
+            geosite: string
+            launcher: string
+            rule: string
+          }
+          configuredApps: string
+          customRule: string
+          customSourceNamePlaceholder: string
+          diagnostics: {
+            domainBelowBrowser: string
+            domainBelowBrowserFix: string
+            duplicateRules: string
+            duplicateRulesFix: string
+            sharedLauncherOrAnticheat: string
+            sharedLauncherOrAnticheatFix: string
+          }
+          dialogTitle: string
+          emptyList: string
+          emptySearch: string
+          folderScanner: string
+          followGroupHint: string
+          footerSummary: string
+          gamesModeDirect: string
+          gamesModeFollowGroup: string
+          gamesModeFollowGroupNow: string
+          gamesModeOff: string
+          generalModeAll: string
+          generalModeWhitelist: string
+          generalTraffic: string
+          loading: string
+          newRuleTarget: string
+          newRuleTargetHint: string
+          notices: {
+            addedItem: string
+            alreadyAdded: string
+            appliedSuccess: string
+            coreBusy: string
+            customSourceDefaultName: string
+            emptyRuleValue: string
+            folderBlockAdded: string
+            invalidSourceUrl: string
+            loadItemRulesFailed: string
+            onlineFailed: string
+            onlineUpdated: string
+            resetSuccess: string
+            ruleAdded: string
+            scanDone: string
+            starterAdded: string
+            starterAlreadyAdded: string
+          }
+          ok: string
+          onlineBases: string
+          onlineBasesCount: string
+          onlineSummary: string
+          otherGames: string
+          pcSummary: string
+          pickFolderOnPc: string
+          profileLabel: string
+          profileUnselected: string
+          resetInProfile: string
+          roles: {
+            anticheat: string
+            domain: string
+            game: string
+            launcher: string
+            rule: string
+          }
+          rulesCount: string
+          scanner: {
+            addExeList: string
+            addPathRegex: string
+            anticheatDetected: string
+            blockNameLabel: string
+            browseFailed: string
+            close: string
+            emptyHint: string
+            enterPathWarning: string
+            filesSummary: string
+            hideUtils: string
+            noMainExes: string
+            pathPlaceholder: string
+            pickFolder: string
+            pickFolderDialogTitle: string
+            regexLabel: string
+            scan: string
+            scanFailed: string
+            scanSuccess: string
+            showUtils: string
+            title: string
+            utilBadge: string
+          }
+          scanning: string
+          scanPc: string
+          searchPlaceholder: string
+          showMore: string
+          showYamlTooltip: string
+          starterPack: string
+          trigger: string
+        }
         provider: {
           actions: {
             update: string
@@ -766,6 +919,7 @@ export interface TranslationResources {
             }
             fields: {
               copyEnvType: string
+              frostedGlass: string
               hotkeySetting: string
               language: string
               layoutSetting: string
@@ -773,6 +927,7 @@ export interface TranslationResources {
               startPage: string
               startupScript: string
               themeMode: string
+              themePreset: string
               themeSetting: string
               trayClickEvent: string
             }
@@ -836,15 +991,20 @@ export interface TranslationResources {
               editCssTitle: string
             }
             fields: {
+              accentAutoNotice: string
+              accentColor: string
+              accentColorHint: string
               cssInjection: string
               errorColor: string
               fontFamily: string
+              frostedGlass: string
               infoColor: string
               primaryColor: string
               primaryText: string
               secondaryColor: string
               secondaryText: string
               successColor: string
+              themePreset: string
               warningColor: string
             }
             title: string
@@ -1302,6 +1462,10 @@ export interface TranslationResources {
         appearance: {
           dark: string
           light: string
+          presets: {
+            default: string
+            new: string
+          }
           system: string
         }
         clash: {

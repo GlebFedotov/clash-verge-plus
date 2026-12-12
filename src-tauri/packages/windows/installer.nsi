@@ -74,6 +74,7 @@ Var KeepAutoLaunch
 Var NoShortcutMode
 Var WixMode
 Var OldMainBinaryName
+Var LegacyUninstKey
 Var VC_REDIST_URL
 Var VC_REDIST_EXE
 Var VC_RUNTIME_READY
@@ -206,9 +207,17 @@ Function PageReinstall
     Goto compare_version
   wix_loop_done:
 
-  ; Check if there is an existing installation, if not, abort the reinstall page
+  ; Check if there is an existing installation (or legacy Clash Verge installation), if not, abort the reinstall page
+  StrCpy $LegacyUninstKey ""
   ReadRegStr $R0 SHCTX "${UNINSTKEY}" ""
   ReadRegStr $R1 SHCTX "${UNINSTKEY}" "UninstallString"
+  ${If} "$R0$R1" == ""
+    ReadRegStr $R0 SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\Clash Verge" ""
+    ReadRegStr $R1 SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\Clash Verge" "UninstallString"
+    ${IfThen} "$R0$R1" != "" ${|} StrCpy $LegacyUninstKey "Software\Microsoft\Windows\CurrentVersion\Uninstall\Clash Verge" ${|}
+  ${Else}
+    StrCpy $LegacyUninstKey "${UNINSTKEY}"
+  ${EndIf}
   ${IfThen} "$R0$R1" == "" ${|} Abort ${|}
 
   ; Compare this installar version with the existing installation
@@ -217,6 +226,8 @@ Function PageReinstall
   StrCpy $R4 "$(older)"
   ${If} $WixMode = 1
     ReadRegStr $R0 HKLM "$R6" "DisplayVersion"
+  ${ElseIf} $LegacyUninstKey != ""
+    ReadRegStr $R0 SHCTX "$LegacyUninstKey" "DisplayVersion"
   ${Else}
     ReadRegStr $R0 SHCTX "${UNINSTKEY}" "DisplayVersion"
   ${EndIf}
@@ -347,6 +358,15 @@ Function PageLeaveReinstall
 
     ${If} $WixMode = 1
       ReadRegStr $R1 HKLM "$R6" "UninstallString"
+      ExecWait '$R1' $0
+    ${ElseIf} $LegacyUninstKey == "Software\Microsoft\Windows\CurrentVersion\Uninstall\Clash Verge"
+      ReadRegStr $4 SHCTX "Software\Clash Verge Rev\Clash Verge" ""
+      ReadRegStr $R1 SHCTX "$LegacyUninstKey" "UninstallString"
+      StrCpy $KeepAutoLaunch 1
+      ${IfThen} $UpdateMode = 1 ${|} StrCpy $R1 "$R1 /UPDATE" ${|} ; append /UPDATE
+      StrCpy $R1 "$R1 /KEEPAUTOLAUNCH"
+      ${IfThen} $PassiveMode = 1 ${|} StrCpy $R1 "$R1 /P" ${|} ; append /P
+      StrCpy $R1 "$R1 _?=$4" ; append uninstall directory
       ExecWait '$R1' $0
     ${Else}
       ReadRegStr $4 SHCTX "${MANUPRODUCTKEY}" ""

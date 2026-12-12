@@ -17,6 +17,7 @@ export const BasePage: React.FC<Props> = (props) => {
   const theme = useTheme()
 
   const isDark = theme.palette.mode === 'dark'
+  const fallbackPageBg = isDark ? '#1e1f27' : 'var(--background-color)'
 
   return (
     <BaseErrorBoundary>
@@ -34,11 +35,13 @@ export const BasePage: React.FC<Props> = (props) => {
 
         <div
           className={full ? 'base-container no-padding' : 'base-container'}
-          style={{ backgroundColor: isDark ? '#1e1f27' : '#ffffff' }}
+          style={{
+            backgroundColor: `var(--page-background-color, ${isDark ? '#1e1f27' : '#ffffff'})`,
+          }}
         >
           <section
             style={{
-              backgroundColor: isDark ? '#1e1f27' : 'var(--background-color)',
+              backgroundColor: `var(--page-background-color, ${fallbackPageBg})`,
             }}
           >
             <div className="base-content" style={contentStyle}>

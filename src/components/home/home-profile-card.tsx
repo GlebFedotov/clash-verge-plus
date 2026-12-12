@@ -355,7 +355,6 @@ export const HomeProfileCard = ({
         size="small"
         onClick={goToProfiles}
         endIcon={<StorageOutlined fontSize="small" />}
-        sx={{ borderRadius: 1.5 }}
       >
         {t('layout.components.navigation.tabs.profiles')}
       </Button>

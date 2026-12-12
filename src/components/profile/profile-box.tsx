@@ -5,7 +5,9 @@ export const ProfileBox = styled(Box)(
     const { mode, primary, text } = theme.palette
     const key = `${mode}-${!!selected}`
 
-    const backgroundColor = mode === 'light' ? '#ffffff' : '#282A36'
+    const backgroundColor = `var(--card-background-color, ${
+      mode === 'light' ? '#ffffff' : '#282A36'
+    })`
 
     const color = {
       'light-true': text.secondary,
@@ -23,17 +25,15 @@ export const ProfileBox = styled(Box)(
 
     const borderSelect = {
       'light-true': {
-        borderLeft: `3px solid ${primary.main}`,
-        width: `calc(100% + 3px)`,
-        marginLeft: `-3px`,
+        boxShadow: `inset 3px 0 0 ${primary.main}`,
+        width: '100%',
       },
       'light-false': {
         width: '100%',
       },
       'dark-true': {
-        borderLeft: `3px solid ${primary.main}`,
-        width: `calc(100% + 3px)`,
-        marginLeft: `-3px`,
+        boxShadow: `inset 3px 0 0 ${primary.main}`,
+        width: '100%',
       },
       'dark-false': {
         width: '100%',
@@ -48,10 +48,15 @@ export const ProfileBox = styled(Box)(
       padding: '8px 16px',
       boxSizing: 'border-box',
       backgroundColor,
+      border: 'var(--card-border, none)',
+      boxShadow: 'var(--shadow-card, none)',
       ...borderSelect,
-      borderRadius: '8px',
+      borderRadius: 'var(--card-radius, 8px)',
       color,
       '& h2': { color: h2color },
+      '[data-theme-preset="new"] &': {
+        padding: '12px 16px',
+      },
     }
   },
 )

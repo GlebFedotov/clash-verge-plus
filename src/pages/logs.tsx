@@ -155,6 +155,12 @@ const LogPage = () => {
           height: '39px',
           display: 'flex',
           alignItems: 'center',
+          '[data-theme-preset="new"] &': {
+            pt: 2,
+            mb: 1,
+            mx: '24px',
+            height: 'auto',
+          },
         }}
       >
         <BaseStyledSelect

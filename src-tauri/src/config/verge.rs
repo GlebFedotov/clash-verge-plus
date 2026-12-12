@@ -219,6 +219,8 @@ pub struct IVergeTestItem {
 #[derive(Default, Debug, Clone, Deserialize, Serialize, specta::Type)]
 #[serde(default)]
 pub struct IVergeTheme {
+    pub theme_preset: Option<String>,
+    pub frosted_glass: Option<bool>,
     pub primary_color: Option<String>,
     pub secondary_color: Option<String>,
     pub primary_text: Option<String>,

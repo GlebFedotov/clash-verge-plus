@@ -37,7 +37,7 @@ interface TabButtonProps {
 const TabButton: FC<TabButtonProps> = memo(
   ({ isActive, onClick, icon: Icon, label, hasIndicator = false }) => (
     <Paper
-      elevation={isActive ? 2 : 0}
+      elevation={0}
       onClick={onClick}
       sx={{
         cursor: 'pointer',
@@ -47,16 +47,22 @@ const TabButton: FC<TabButtonProps> = memo(
         alignItems: 'center',
         justifyContent: 'center',
         gap: 1,
-        bgcolor: isActive ? 'primary.main' : 'background.paper',
+        bgcolor: isActive
+          ? 'primary.main'
+          : 'var(--inset-background-color, background.paper)',
         color: isActive ? 'primary.contrastText' : 'text.primary',
-        borderRadius: 1.5,
+        borderRadius: 'var(--inner-radius, 10px)',
         flex: 1,
         maxWidth: 160,
-        transition: 'all 0.2s ease-in-out',
+        transition: 'none',
         position: 'relative',
+        '[data-theme-preset="new"] &::after': {
+          display: 'none',
+        },
         '&:hover': {
-          transform: 'translateY(-1px)',
-          boxShadow: 1,
+          bgcolor: isActive
+            ? 'primary.dark'
+            : 'var(--nav-hover-bg, action.hover)',
         },
         '&:after': isActive
           ? {
@@ -106,19 +112,18 @@ const TabDescription: FC<TabDescriptionProps> = memo(
         variant="caption"
         component="div"
         sx={{
-          width: '95%',
+          width: '100%',
           textAlign: 'center',
           color: 'text.secondary',
-          p: 0.8,
-          borderRadius: 1,
-          borderColor: 'primary.main',
-          borderWidth: 1,
-          borderStyle: 'solid',
-          backgroundColor: 'background.paper',
+          px: 1.5,
+          py: 1,
+          borderRadius: 'var(--inner-radius, 8px)',
+          border: 'var(--subtle-border, 1px solid var(--primary-main))',
+          backgroundColor: 'var(--inset-background-color, background.paper)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          gap: 0.5,
+          gap: 0.75,
           wordBreak: 'break-word',
           hyphens: 'auto',
         }}
@@ -229,9 +234,9 @@ export const ProxyTunCard: FC = () => {
       <Box
         sx={{
           mt: 0,
-          p: 1,
-          bgcolor: alpha(theme.palette.primary.main, 0.04),
-          borderRadius: 2,
+          p: 0.5,
+          bgcolor: `var(--inset-background-color, ${alpha(theme.palette.primary.main, 0.04)})`,
+          borderRadius: 'var(--inner-radius, 12px)',
         }}
       >
         <ProxyControlSwitches

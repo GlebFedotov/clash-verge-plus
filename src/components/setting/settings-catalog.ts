@@ -409,6 +409,10 @@ const settingsCatalog: readonly SettingEntry[] = [
   ...group(basic, {
     'settings.components.verge.basic.fields.language': 'language ',
     'settings.components.verge.basic.fields.themeMode': 'theme mode ',
+    'settings.components.verge.basic.fields.themePreset':
+      'theme preset style new classic ',
+    'settings.components.verge.basic.fields.frostedGlass':
+      'frosted glass blur opacity translucent ',
     'settings.components.verge.basic.fields.trayClickEvent': {
       aliases: 'tray click event ',
       platforms: ['windows', 'macos'],
@@ -421,6 +425,12 @@ const settingsCatalog: readonly SettingEntry[] = [
   ...group(theme, {
     'settings.components.verge.theme.actions.editCss':
       'edit css theme 主题 外观',
+    'settings.components.verge.theme.fields.themePreset':
+      'theme preset style new classic ',
+    'settings.components.verge.theme.fields.frostedGlass':
+      'frosted glass blur opacity ',
+    'settings.components.verge.theme.fields.accentColor':
+      'accent color primary palette harmony ',
     'settings.components.verge.theme.fields.fontFamily':
       'fontFamily theme 主题 外观',
     'settings.components.verge.theme.fields.cssInjection':

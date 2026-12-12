@@ -445,7 +445,7 @@ impl PrfItem {
         }
     }
 
-    fn from_rules() -> Self {
+    pub(crate) fn from_rules() -> Self {
         Self::new_seq_item("r", "rules", tmpl::ITEM_RULES)
     }
 

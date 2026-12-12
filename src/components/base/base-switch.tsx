@@ -22,7 +22,10 @@ export const Switch = styled((props: SwitchProps) => (
   '& .MuiSwitch-switchBase': {
     padding: 0,
     margin: 2,
-    transitionDuration: '300ms',
+    transition: theme.transitions.create(['transform'], {
+      duration: 240,
+      easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
+    }),
     '&.Mui-checked': {
       transform: 'translateX(16px)',
       color: '#fff',
@@ -58,8 +61,81 @@ export const Switch = styled((props: SwitchProps) => (
     borderRadius: 26 / 2,
     backgroundColor: theme.palette.mode === 'light' ? '#BBBBBB' : '#39393D',
     opacity: 1,
-    transition: theme.transitions.create(['background-color'], {
-      duration: 500,
+    transition: theme.transitions.create(['background-color', 'opacity'], {
+      duration: 240,
+      easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
     }),
+  },
+  '[data-theme-preset="new"] &:not(.MuiSwitch-sizeSmall)': {
+    width: 44,
+    height: 24,
+    padding: 0,
+    marginRight: 0,
+    overflow: 'visible',
+    flexShrink: 0,
+    '&.MuiSwitch-edgeEnd': {
+      marginRight: 0,
+    },
+    '& .MuiSwitch-switchBase': {
+      padding: 0,
+      margin: '3px',
+      transition: theme.transitions.create(['transform'], {
+        duration: 200,
+        easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
+      }),
+      '&:hover': {
+        backgroundColor: 'transparent',
+      },
+      '&.Mui-checked': {
+        transform: 'translateX(20px)',
+        color: '#fff',
+        '& + .MuiSwitch-track': {
+          backgroundColor: theme.palette.primary.main,
+          opacity: 1,
+          border: 'none',
+        },
+      },
+    },
+    '& .MuiSwitch-thumb': {
+      width: 18,
+      height: 18,
+      boxShadow: '0 1px 2px rgba(0, 0, 0, 0.18)',
+    },
+    '& .MuiSwitch-track': {
+      boxSizing: 'border-box',
+      width: '100%',
+      height: '100%',
+      borderRadius: 9999,
+      border: 'none',
+      backgroundColor:
+        theme.palette.mode === 'light'
+          ? 'rgba(15, 23, 42, 0.18)'
+          : 'rgba(255, 255, 255, 0.2)',
+      opacity: 1,
+      transition: theme.transitions.create(['background-color', 'opacity'], {
+        duration: 200,
+        easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
+      }),
+    },
+  },
+  '[data-theme-preset="new"] &.MuiSwitch-sizeSmall': {
+    overflow: 'visible',
+    flexShrink: 0,
+    '& .MuiSwitch-switchBase': {
+      transition: theme.transitions.create(['transform'], {
+        duration: 200,
+        easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
+      }),
+      '&:hover': {
+        backgroundColor: 'transparent',
+      },
+    },
+    '& .MuiSwitch-track': {
+      borderRadius: 9999,
+      transition: theme.transitions.create(['background-color', 'opacity'], {
+        duration: 200,
+        easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
+      }),
+    },
   },
 }))

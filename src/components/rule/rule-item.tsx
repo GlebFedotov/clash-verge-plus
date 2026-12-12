@@ -5,6 +5,9 @@ const Item = styled(Box)(({ theme }) => ({
   display: 'flex',
   padding: '4px 16px',
   color: theme.palette.text.primary,
+  '[data-theme-preset="new"] &': {
+    padding: '8px 24px',
+  },
 }))
 
 const COLOR = [

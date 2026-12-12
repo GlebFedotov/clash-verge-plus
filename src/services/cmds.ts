@@ -6,6 +6,8 @@ import { debugLog } from '@/utils/debug'
 
 import { commands } from './bindings'
 import type {
+  AppIconRequest_Deserialize as AppIconRequest,
+  AppRoutingState_Serialize as AppRoutingState,
   DownloadEvent,
   JsonValue,
   ListenerProbe,
@@ -18,6 +20,20 @@ import type {
 } from './bindings'
 
 export type {
+  AppIconRequest_Deserialize as AppIconRequest,
+  AppIconResult_Serialize as AppIconResult,
+  ApplyAppRoutingOutcome,
+  AppRoutingBlock,
+  AppRoutingRule,
+  AppRoutingSettings_Serialize as AppRoutingSettings,
+  AppRoutingState_Serialize as AppRoutingState,
+  AppScanResult_Serialize as AppScanResult,
+  DetectedExecutable,
+  DetectedGameInstall_Serialize as DetectedGameInstall,
+  FolderScanExe,
+  FolderScanResult,
+  PreviewOutcome_Serialize as PreviewOutcome,
+  ProfileRoutingTopology_Serialize as ProfileRoutingTopology,
   RunningMode,
   RunStateView_Serialize as RunState,
   FailedOperation,
@@ -502,4 +518,57 @@ export async function checkMediaUnlock(onComplete: Channel<UnlockItem>) {
 
 export async function checkMediaUnlockItem(name: string) {
   return commands.checkMediaUnlockItem(name)
+}
+
+export async function scanInstalledApps() {
+  return commands.scanInstalledApps()
+}
+
+export async function scanCustomFolder(folderPath: string) {
+  return commands.scanCustomFolder(folderPath)
+}
+
+export async function resolveAppIcons(requests: AppIconRequest[]) {
+  return commands.resolveAppIcons(requests)
+}
+
+export async function fetchAppRoutingText(urls: string[]) {
+  return commands.fetchAppRoutingText(urls)
+}
+
+export async function getAppRoutingState() {
+  return commands.getAppRoutingState()
+}
+
+export async function saveAppRoutingState(state: AppRoutingState) {
+  return commands.saveAppRoutingState(state)
+}
+
+export async function applyAppRoutingRules(
+  profileUid: string | null,
+  state: AppRoutingState,
+  prependLines: string[],
+  appendLines: string[],
+) {
+  return commands.applyAppRoutingRules(
+    profileUid,
+    state,
+    prependLines,
+    appendLines,
+  )
+}
+
+export async function resetAppRoutingRules(profileUid: string | null) {
+  return commands.resetAppRoutingRules(profileUid)
+}
+
+export async function getAppRoutingTopology(profileUid: string | null) {
+  return commands.getAppRoutingTopology(profileUid)
+}
+
+export async function previewAppRoutingYaml(
+  profileUid: string | null,
+  state: AppRoutingState,
+) {
+  return commands.previewAppRoutingYaml(profileUid, state)
 }

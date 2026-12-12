@@ -27,18 +27,19 @@ export const TestBox = styled(Box)(({ theme, 'aria-selected': selected }) => {
     display: 'block',
     cursor: 'pointer',
     textAlign: 'left',
-    borderRadius: 8,
-    boxShadow: theme.shadows[1],
-    padding: '8px 16px',
+    borderRadius: 'var(--inner-radius, 10px)',
+    boxShadow: 'none',
+    padding: '10px 16px',
     boxSizing: 'border-box',
     backgroundColor,
     color,
     '& h2': { color: h2color },
-    transition: 'background-color 0.3s, box-shadow 0.3s',
+    transition: 'none',
     '&:hover': {
       backgroundColor:
-        mode === 'light' ? alpha(primary.main, 0.1) : alpha(primary.main, 0.15),
-      boxShadow: theme.shadows[2],
+        mode === 'light'
+          ? alpha(primary.main, 0.11)
+          : alpha(primary.main, 0.16),
     },
   }
 })

@@ -78,7 +78,7 @@ tray:
   coreLog: Журнал ядра
   restartClash: Перезапустить ядро Clash
   restartApp: Перезапустить приложение
-  vergeVersion: Версия Verge
+  vergeVersion: Версия Clash Verge+
   more: Еще
   exit: Выход
   tooltip:

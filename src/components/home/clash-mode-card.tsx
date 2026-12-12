@@ -117,18 +117,23 @@ export const ClashModeCard = () => {
     alignItems: 'center',
     justifyContent: 'center',
     gap: 1,
-    bgcolor: mode === currentMode ? 'primary.main' : 'background.paper',
+    bgcolor:
+      mode === currentMode
+        ? 'primary.main'
+        : 'var(--inset-background-color, background.paper)',
     color: mode === currentMode ? 'primary.contrastText' : 'text.primary',
-    borderRadius: 1.5,
-    transition: 'all 0.2s ease-in-out',
+    borderRadius: 'var(--inner-radius, 10px)',
+    transition: 'none',
     position: 'relative',
     overflow: 'visible',
-    '&:hover': {
-      transform: 'translateY(-1px)',
-      boxShadow: 1,
+    '[data-theme-preset="new"] &::after': {
+      display: 'none',
     },
-    '&:active': {
-      transform: 'translateY(1px)',
+    '&:hover': {
+      bgcolor:
+        mode === currentMode
+          ? 'primary.dark'
+          : 'var(--nav-hover-bg, action.hover)',
     },
     '&::after':
       mode === currentMode
@@ -146,15 +151,14 @@ export const ClashModeCard = () => {
   })
 
   const descriptionStyles = {
-    width: '95%',
+    width: '100%',
     textAlign: 'center',
     color: 'text.secondary',
-    p: 0.8,
-    borderRadius: 1,
-    borderColor: 'primary.main',
-    borderWidth: 1,
-    borderStyle: 'solid',
-    backgroundColor: 'background.paper',
+    px: 1.5,
+    py: 1,
+    borderRadius: 'var(--inner-radius, 8px)',
+    border: 'var(--subtle-border, 1px solid var(--primary-main))',
+    backgroundColor: 'var(--inset-background-color, background.paper)',
     wordBreak: 'break-word',
     hyphens: 'auto',
   }
@@ -175,7 +179,7 @@ export const ClashModeCard = () => {
         {CLASH_MODES.map((mode) => (
           <Paper
             key={mode}
-            elevation={mode === currentMode ? 2 : 0}
+            elevation={0}
             onClick={() => onChangeMode(mode)}
             sx={buttonStyles(mode)}
           >

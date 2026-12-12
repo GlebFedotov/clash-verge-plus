@@ -78,7 +78,7 @@ tray:
   coreLog: Core Log
   restartClash: Restart Clash Core
   restartApp: Restart Application
-  vergeVersion: Verge Version
+  vergeVersion: Clash Verge+ Version
   more: More
   exit: Exit
   tooltip:

@@ -183,12 +183,14 @@ export const ProviderButton = () => {
                     {
                       p: 0,
                       mb: '8px',
-                      borderRadius: 2,
+                      borderRadius: 'var(--inner-radius, 10px)',
                       overflow: 'hidden',
-                      transition: 'all 0.2s',
+                      transition: 'none',
                     },
                     ({ palette: { mode, primary } }) => {
-                      const bgcolor = mode === 'light' ? '#ffffff' : '#24252f'
+                      const bgcolor = `var(--card-background-color, ${
+                        mode === 'light' ? '#ffffff' : '#24252f'
+                      })`
                       const hoverColor =
                         mode === 'light'
                           ? alpha(primary.main, 0.1)
@@ -198,7 +200,6 @@ export const ProviderButton = () => {
                         backgroundColor: bgcolor,
                         '&:hover': {
                           backgroundColor: hoverColor,
-                          borderColor: alpha(primary.main, 0.3),
                         },
                       }
                     },
