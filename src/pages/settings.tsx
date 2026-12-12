@@ -12,6 +12,7 @@ import { SettingsSearch } from '@/components/setting/settings-search'
 import { showNotice } from '@/services/notice-service'
 import { useThemeMode } from '@/services/states'
 import { openExternalUrl } from '@/utils/open-external-url'
+import { GITHUB_REPO_URL } from '@/utils/version'
 
 const SettingPage = () => {
   const { t } = useTranslation()
@@ -21,9 +22,7 @@ const SettingPage = () => {
   }
 
   const toGithubRepo = useLockFn(() =>
-    openExternalUrl('https://github.com/clash-verge-rev/clash-verge-rev').catch(
-      onError,
-    ),
+    openExternalUrl(GITHUB_REPO_URL).catch(onError),
   )
 
   const toGithubDoc = useLockFn(() =>

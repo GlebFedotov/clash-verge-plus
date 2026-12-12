@@ -49,6 +49,14 @@ fn restore_default_size_if_needed(window: &WebviewWindow) {
     logging_error!(Type::Window, window.center());
 }
 
+pub fn format_display_version(version: &str) -> String {
+    version.trim_start_matches('v').replace("-plus.", "+")
+}
+
+pub fn app_window_title() -> String {
+    format!("Clash Verge+ v{}", format_display_version(env!("CARGO_PKG_VERSION")))
+}
+
 pub async fn build_new_window() -> Result<WebviewWindow, String> {
     let app_handle = handle::Handle::app_handle();
 
@@ -80,12 +88,7 @@ pub async fn build_new_window() -> Result<WebviewWindow, String> {
         .unwrap_or("default");
 
     let (dark_bg_color, light_bg_color, dark_bg_hex, light_bg_hex) = match preset {
-        "new" | "material-you" => (
-            NEW_DARK_BG_COLOR,
-            NEW_LIGHT_BG_COLOR,
-            NEW_DARK_BG_HEX,
-            NEW_LIGHT_BG_HEX,
-        ),
+        "new" | "material-you" => (NEW_DARK_BG_COLOR, NEW_LIGHT_BG_COLOR, NEW_DARK_BG_HEX, NEW_LIGHT_BG_HEX),
         _ => (
             DARK_BACKGROUND_COLOR,
             LIGHT_BACKGROUND_COLOR,
@@ -107,7 +110,7 @@ pub async fn build_new_window() -> Result<WebviewWindow, String> {
         "main", /* the unique window label */
         tauri::WebviewUrl::App(start_page.into()),
     )
-    .title("Clash Verge+")
+    .title(app_window_title())
     .center()
     .decorations(DEFAULT_DECORATIONS)
     .fullscreen(false)
@@ -208,5 +211,22 @@ pub fn reload_main_window_if_needed() {
     logging!(info, Type::Window, "渲染进程曾被系统终止，窗口聚焦后重载页面");
     if let Err(e) = window.reload() {
         logging!(warn, Type::Window, "重载页面失败: {e}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{app_window_title, format_display_version};
+
+    #[test]
+    fn format_display_version_converts_plus_prerelease() {
+        assert_eq!(format_display_version("2.5.10-plus.4"), "2.5.10+4");
+        assert_eq!(format_display_version("v2.5.10-plus.12"), "2.5.10+12");
+        assert_eq!(format_display_version("2.5.10"), "2.5.10");
+    }
+
+    #[test]
+    fn app_window_title_includes_formatted_version() {
+        assert_eq!(app_window_title(), "Clash Verge+ v2.5.10+4");
     }
 }

@@ -8,10 +8,14 @@ import {
 } from '@mui/icons-material'
 import { Typography, Stack, Divider, Chip, IconButton } from '@mui/material'
 import { useLockFn } from 'ahooks'
-import { useCallback, useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 
+import {
+  UpdateViewer,
+  type UpdateViewerRef,
+} from '@/components/setting/mods/update-viewer'
 import { useServiceInstaller } from '@/hooks/use-service-installer'
 import { useSystemState } from '@/hooks/use-system-state'
 import {
@@ -23,6 +27,7 @@ import { useVerge } from '@/hooks/use-verge'
 import { getSystemInfo } from '@/services/cmds'
 import { showNotice } from '@/services/notice-service'
 import { useQuery } from '@/services/query-client'
+import { formatDisplayVersion } from '@/utils/version'
 import { version as appVersion } from '@root/package.json'
 
 import { EnhancedCard } from './enhanced-card'
@@ -46,6 +51,7 @@ export const SystemInfoCard = () => {
   const { runningMode, isAdminMode, isSidecarMode, mutateSystemState } =
     useSystemState()
   const { installServiceAndRestartCore } = useServiceInstaller()
+  const updateRef = useRef<UpdateViewerRef>(null)
 
   const { checkUpdate: triggerCheckUpdate, lastCheckUpdate } = useUpdate(true)
 
@@ -99,8 +105,7 @@ export const SystemInfoCard = () => {
           'settings.components.verge.advanced.notifications.latestVersion',
         )
       } else {
-        showNotice.info('shared.feedback.notifications.updateAvailable', 2000)
-        goToSettings()
+        updateRef.current?.open(info)
       }
     } catch (err) {
       console.warn('update check failed:', err)
@@ -193,97 +198,100 @@ export const SystemInfoCard = () => {
   if (!verge) return null
 
   return (
-    <EnhancedCard
-      title={t('home.components.systemInfo.title')}
-      icon={<InfoOutlined />}
-      iconColor="error"
-      action={
-        <IconButton
-          size="small"
-          onClick={goToSettings}
-          title={t('home.components.systemInfo.actions.settings')}
-        >
-          <SettingsOutlined fontSize="small" />
-        </IconButton>
-      }
-    >
-      <Stack spacing={1.5}>
-        <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
-          <Typography variant="body2" color="text.secondary">
-            {t('home.components.systemInfo.fields.osInfo')}
-          </Typography>
-          <Typography variant="body2" sx={{ fontWeight: 'medium' }}>
-            {osInfo}
-          </Typography>
-        </Stack>
-        <Divider />
-        <Stack
-          direction="row"
-          sx={{ justifyContent: 'space-between', alignItems: 'center' }}
-        >
-          <Typography variant="body2" color="text.secondary">
-            {t('home.components.systemInfo.fields.autoLaunch')}
-          </Typography>
-          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-            <Chip
-              size="small"
-              label={
-                autoLaunchEnabled
-                  ? t('shared.statuses.enabled')
-                  : t('shared.statuses.disabled')
-              }
-              color={autoLaunchEnabled ? 'success' : 'default'}
-              variant={autoLaunchEnabled ? 'filled' : 'outlined'}
-              onClick={toggleAutoLaunch}
-              sx={{ cursor: 'pointer' }}
-            />
+    <>
+      <UpdateViewer ref={updateRef} />
+      <EnhancedCard
+        title={t('home.components.systemInfo.title')}
+        icon={<InfoOutlined />}
+        iconColor="error"
+        action={
+          <IconButton
+            size="small"
+            onClick={goToSettings}
+            title={t('home.components.systemInfo.actions.settings')}
+          >
+            <SettingsOutlined fontSize="small" />
+          </IconButton>
+        }
+      >
+        <Stack spacing={1.5}>
+          <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
+            <Typography variant="body2" color="text.secondary">
+              {t('home.components.systemInfo.fields.osInfo')}
+            </Typography>
+            <Typography variant="body2" sx={{ fontWeight: 'medium' }}>
+              {osInfo}
+            </Typography>
+          </Stack>
+          <Divider />
+          <Stack
+            direction="row"
+            sx={{ justifyContent: 'space-between', alignItems: 'center' }}
+          >
+            <Typography variant="body2" color="text.secondary">
+              {t('home.components.systemInfo.fields.autoLaunch')}
+            </Typography>
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+              <Chip
+                size="small"
+                label={
+                  autoLaunchEnabled
+                    ? t('shared.statuses.enabled')
+                    : t('shared.statuses.disabled')
+                }
+                color={autoLaunchEnabled ? 'success' : 'default'}
+                variant={autoLaunchEnabled ? 'filled' : 'outlined'}
+                onClick={toggleAutoLaunch}
+                sx={{ cursor: 'pointer' }}
+              />
+            </Stack>
+          </Stack>
+          <Divider />
+          <Stack
+            direction="row"
+            sx={{ justifyContent: 'space-between', alignItems: 'center' }}
+          >
+            <Typography variant="body2" color="text.secondary">
+              {t('home.components.systemInfo.fields.runningMode')}
+            </Typography>
+            <Typography
+              variant="body2"
+              onClick={handleRunningModeClick}
+              sx={{ ...runningModeStyle, fontWeight: 'medium' }}
+            >
+              {getModeIcon()}
+              {getModeText()}
+            </Typography>
+          </Stack>
+          <Divider />
+          <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
+            <Typography variant="body2" color="text.secondary">
+              {t('home.components.systemInfo.fields.lastCheckUpdate')}
+            </Typography>
+            <Typography
+              variant="body2"
+              onClick={onCheckUpdate}
+              sx={{
+                cursor: 'pointer',
+                textDecoration: 'underline',
+                fontWeight: 'medium',
+                '&:hover': { opacity: 0.7 },
+              }}
+            >
+              {lastCheckUpdateText}
+            </Typography>
+          </Stack>
+          <Divider />
+          <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
+            <Typography variant="body2" color="text.secondary">
+              {t('home.components.systemInfo.fields.vergeVersion')}
+            </Typography>
+            <Typography variant="body2" sx={{ fontWeight: 'medium' }}>
+              v{formatDisplayVersion(appVersion)}
+            </Typography>
           </Stack>
         </Stack>
-        <Divider />
-        <Stack
-          direction="row"
-          sx={{ justifyContent: 'space-between', alignItems: 'center' }}
-        >
-          <Typography variant="body2" color="text.secondary">
-            {t('home.components.systemInfo.fields.runningMode')}
-          </Typography>
-          <Typography
-            variant="body2"
-            onClick={handleRunningModeClick}
-            sx={{ ...runningModeStyle, fontWeight: 'medium' }}
-          >
-            {getModeIcon()}
-            {getModeText()}
-          </Typography>
-        </Stack>
-        <Divider />
-        <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
-          <Typography variant="body2" color="text.secondary">
-            {t('home.components.systemInfo.fields.lastCheckUpdate')}
-          </Typography>
-          <Typography
-            variant="body2"
-            onClick={onCheckUpdate}
-            sx={{
-              cursor: 'pointer',
-              textDecoration: 'underline',
-              fontWeight: 'medium',
-              '&:hover': { opacity: 0.7 },
-            }}
-          >
-            {lastCheckUpdateText}
-          </Typography>
-        </Stack>
-        <Divider />
-        <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
-          <Typography variant="body2" color="text.secondary">
-            {t('home.components.systemInfo.fields.vergeVersion')}
-          </Typography>
-          <Typography variant="body2" sx={{ fontWeight: 'medium' }}>
-            v{appVersion}
-          </Typography>
-        </Stack>
-      </Stack>
-    </EnhancedCard>
+      </EnhancedCard>
+    </>
   )
 }

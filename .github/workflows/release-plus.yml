@@ -1,0 +1,143 @@
+name: Release Clash Verge+
+
+on:
+  push:
+    tags:
+      - 'v*-plus.*'
+  workflow_dispatch:
+    inputs:
+      release_notes:
+        description: 'Release notes shown in GitHub Release and in-app updater (Markdown)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+env:
+  CARGO_INCREMENTAL: 0
+  RUST_BACKTRACE: short
+  HUSKY: 0
+
+jobs:
+  release-windows:
+    name: Build & Publish Windows x64 Release
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Resolve version and release metadata
+        id: meta
+        shell: pwsh
+        run: |
+          $pkg = Get-Content package.json -Raw | ConvertFrom-Json
+          $version = $pkg.version
+          $tag = "v$version"
+          $displayVersion = $version -replace '-plus\.', '+'
+
+          if ("${{ github.ref_type }}" -eq "tag" -and "${{ github.ref_name }}" -ne $tag) {
+            Write-Error "Git tag '${{ github.ref_name }}' does not match package.json version '$tag'."
+            exit 1
+          }
+
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "display_version=$displayVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+          $notes = @"
+          ${{ inputs.release_notes }}
+          "@.Trim()
+
+          if (-not $notes -and "${{ github.ref_type }}" -eq "tag") {
+            $tagMsg = (git tag -l --format='%(contents)' "$tag" 2>$null | Out-String).Trim()
+            if ($tagMsg) {
+              $notes = $tagMsg
+            }
+          }
+
+          if (-not $notes) {
+            $prevTag = (git tag --sort=-v:refname | Where-Object { $_ -ne $tag } | Select-Object -First 1)
+            if ($prevTag) {
+              $log = (git log "$prevTag..HEAD" --pretty=format:"- %s" --no-merges | Out-String).Trim()
+              if ($log) {
+                $notes = "## What's Changed`n`n$log"
+              }
+            }
+          }
+
+          if (-not $notes) {
+            $notes = "Clash Verge+ v$displayVersion"
+          }
+
+          [System.IO.File]::WriteAllText((Join-Path $PWD "release-notes.md"), $notes)
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.100.1'
+          targets: x86_64-pc-windows-msvc
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: 'v1-plus-rust'
+          workspaces: |
+            . -> target
+          cache-all-crates: true
+          cache-workspace-crates: true
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          run_install: false
+
+      - name: Install Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '26.15.0'
+          cache: 'pnpm'
+
+      - name: Install dependencies & download sidecars
+        shell: pwsh
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run prebuild x86_64-pc-windows-msvc
+
+      - name: Build signed Windows NSIS installer
+        shell: pwsh
+        env:
+          NODE_OPTIONS: '--max-old-space-size=4096'
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        run: |
+          pnpm run build -- --target x86_64-pc-windows-msvc
+
+      - name: Generate Tauri updater latest.json
+        shell: pwsh
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          RELEASE_VERSION: ${{ steps.meta.outputs.version }}
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          RELEASE_NOTES_FILE: release-notes.md
+        run: |
+          node scripts/build-plus-updater-manifest.mjs
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $title = "Clash Verge+ v${{ steps.meta.outputs.display_version }}"
+          $assets = Get-ChildItem -Path "release-assets" -File | ForEach-Object { $_.FullName }
+
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $assets --clobber
+            gh release edit $tag --title $title --notes-file release-notes.md --draft=false --prerelease=false
+          } else {
+            gh release create $tag $assets --title $title --notes-file release-notes.md --latest
+          }

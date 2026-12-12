@@ -53,8 +53,7 @@ mod app_init {
             .plugin(
                 tauri_plugin_updater::Builder::new()
                     .default_version_comparator(|current, release| {
-                        release.version > current
-                            || core::updater::is_build_to_stable(&current.to_string(), &release.version.to_string())
+                        core::updater::is_newer_version(&current, &release.version)
                     })
                     .build(),
             )
@@ -275,7 +274,7 @@ pub fn run() -> std::process::ExitCode {
 
             #[cfg(target_os = "macos")]
             if let Some(window) = _app_handle.get_webview_window("main") {
-                let _ = window.set_title("Clash Verge+");
+                let _ = window.set_title(&crate::utils::resolve::window::app_window_title());
             }
         }
 

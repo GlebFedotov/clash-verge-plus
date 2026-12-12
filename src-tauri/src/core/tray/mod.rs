@@ -42,11 +42,8 @@ const TRAY_CLICK_DEBOUNCE_MS: u64 = 300;
 pub const TRAY_ID: &str = "clash-verge-rev-tray";
 
 static TOOLTIP_VERSION: LazyLock<&'static str> = LazyLock::new(|| {
-    let v = env!("CARGO_PKG_VERSION");
-    v.split_once('+').map_or_else(
-        || v,
-        |(main, rest)| Box::leak(format!("{main}+{}", rest.split('.').next().unwrap_or("")).into_boxed_str()),
-    )
+    let formatted = crate::utils::resolve::window::format_display_version(env!("CARGO_PKG_VERSION"));
+    Box::leak(formatted.into_boxed_str())
 });
 
 #[derive(Clone, Copy)]
@@ -627,7 +624,7 @@ fn build_tray_menu(
 
     let show_outbound_modes_inline = verge_settings.tray_inline_outbound_modes.unwrap_or(false);
 
-    let version = env!("CARGO_PKG_VERSION");
+    let version = crate::utils::resolve::window::format_display_version(env!("CARGO_PKG_VERSION"));
 
     let hotkeys = create_hotkeys(&verge_settings.hotkeys);
 

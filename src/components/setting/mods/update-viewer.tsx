@@ -18,6 +18,11 @@ import { mutate } from '@/services/mutate'
 import { showNotice } from '@/services/notice-service'
 import { useSetUpdateState, useUpdateState } from '@/services/states'
 import { openExternalUrl } from '@/utils/open-external-url'
+import {
+  formatDisplayVersion,
+  getReleaseTagUrl,
+  GITHUB_REPO_URL,
+} from '@/utils/version'
 
 type MarkdownNode = {
   type: string
@@ -58,8 +63,6 @@ const GITHUB_ALERT_PATTERN =
 const GITHUB_ALERT_CLASS_PATTERN =
   /markdown-alert-(note|tip|important|warning|caution)/
 const UPDATE_MARKDOWN_ID_PREFIX = 'update-markdown-'
-
-const shouldShowReleaseNotes = (language: string) => language === 'zh'
 
 const LazyReactMarkdown = lazy(async () => {
   const [
@@ -250,7 +253,7 @@ export interface UpdateViewerRef extends DialogRef {
 }
 
 export function UpdateViewer({ ref }: { ref?: Ref<UpdateViewerRef> }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
 
   const [open, setOpen] = useState(false)
   const updateState = useUpdateState()
@@ -295,19 +298,16 @@ export function UpdateViewer({ ref }: { ref?: Ref<UpdateViewerRef> }) {
     [githubAlertLabels],
   )
 
-  const activeLanguage = i18n.resolvedLanguage ?? i18n.language
   const markdownContent = useMemo(() => {
-    if (!updateInfo?.body) {
+    const body = updateInfo?.body?.trim()
+    if (!body) {
       return t('settings.modals.update.messages.available')
     }
-    if (!shouldShowReleaseNotes(activeLanguage)) {
-      return t('settings.modals.update.messages.available')
-    }
-    return updateInfo?.body
-  }, [activeLanguage, t, updateInfo])
+    return body
+  }, [t, updateInfo])
 
   const onUpdate = useLockFn(async () => {
-    if (!updateInfo?.body) return
+    if (!updateInfo?.version) return
     if (updateState) return
     setUpdateState(true)
     setDownload({ downloaded: 0, total: 0 })
@@ -387,7 +387,7 @@ export function UpdateViewer({ ref }: { ref?: Ref<UpdateViewerRef> }) {
             }}
           >
             {t('settings.modals.update.title', {
-              version: updateInfo?.version ?? '',
+              version: formatDisplayVersion(updateInfo?.version ?? ''),
             })}
           </Box>
           <Button
@@ -396,7 +396,9 @@ export function UpdateViewer({ ref }: { ref?: Ref<UpdateViewerRef> }) {
             sx={{ whiteSpace: 'nowrap' }}
             onClick={() => {
               openUrlWithNotice(
-                `https://github.com/clash-verge-rev/clash-verge-rev/releases/tag/v${updateInfo?.version}`,
+                updateInfo?.version
+                  ? getReleaseTagUrl(updateInfo.version)
+                  : `${GITHUB_REPO_URL}/releases`,
               )
             }}
           >

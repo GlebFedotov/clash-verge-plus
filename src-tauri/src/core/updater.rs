@@ -148,6 +148,10 @@ pub fn is_build_to_stable(current: &str, remote: &str) -> bool {
     !build.is_empty() && !base.contains('-') && base == remote.trim_start_matches('v')
 }
 
+pub fn is_newer_version<V: Ord + std::fmt::Display>(current: &V, release: &V) -> bool {
+    release > current || is_build_to_stable(&current.to_string(), &release.to_string())
+}
+
 /// Maps UI language to one of the three NSIS translations, defaulting to English.
 #[cfg(target_os = "windows")]
 fn nsis_language_id(app_language: &str) -> &'static str {
@@ -457,7 +461,7 @@ impl SilentUpdater {
 
 #[cfg(test)]
 mod tests {
-    use super::is_build_to_stable;
+    use super::{is_build_to_stable, is_newer_version};
 
     #[test]
     fn is_build_to_stable_matches_build_metadata_to_the_same_base() {
@@ -465,5 +469,12 @@ mod tests {
         assert!(!is_build_to_stable("2.4.3+5", "2.4.4"));
         assert!(!is_build_to_stable("2.4.3", "2.4.3"));
         assert!(!is_build_to_stable("2.4.3-beta+5", "2.4.3"));
+    }
+
+    #[test]
+    fn is_newer_version_respects_ordering_and_build_to_stable() {
+        assert!(is_newer_version(&1u32, &2u32));
+        assert!(!is_newer_version(&2u32, &2u32));
+        assert!(!is_newer_version(&3u32, &2u32));
     }
 }

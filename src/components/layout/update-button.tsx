@@ -1,10 +1,14 @@
 import { Button } from '@mui/material'
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 
-import { DialogRef } from '@/components/base'
 import { useUpdate } from '@/hooks/use-update'
 
-import { UpdateViewer } from '../setting/mods/update-viewer'
+import {
+  UpdateViewer,
+  type UpdateViewerRef,
+} from '../setting/mods/update-viewer'
+
+const AUTO_PROMPTED_VERSION_KEY = 'verge-update-prompted-version'
 
 interface Props {
   className?: string
@@ -12,9 +16,21 @@ interface Props {
 
 export const UpdateButton = (props: Props) => {
   const { className } = props
-  const viewerRef = useRef<DialogRef>(null)
+  const viewerRef = useRef<UpdateViewerRef>(null)
 
   const { updateInfo } = useUpdate()
+
+  useEffect(() => {
+    if (!updateInfo?.available || !updateInfo.version) return
+    try {
+      const promptedVersion = localStorage.getItem(AUTO_PROMPTED_VERSION_KEY)
+      if (promptedVersion === updateInfo.version) return
+      localStorage.setItem(AUTO_PROMPTED_VERSION_KEY, updateInfo.version)
+    } catch {
+      // Ignore storage access failures and still open once for the current session.
+    }
+    viewerRef.current?.open(updateInfo)
+  }, [updateInfo])
 
   if (!updateInfo?.available) return null
 
@@ -27,7 +43,7 @@ export const UpdateButton = (props: Props) => {
         variant="contained"
         size="small"
         className={className}
-        onClick={() => viewerRef.current?.open()}
+        onClick={() => viewerRef.current?.open(updateInfo)}
       >
         New
       </Button>
