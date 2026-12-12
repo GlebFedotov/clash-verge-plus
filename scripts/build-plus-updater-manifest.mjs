@@ -37,9 +37,11 @@ const nsisDirs = [
 const findArtifact = (suffix) => {
   for (const dir of nsisDirs) {
     if (!fs.existsSync(dir)) continue
-    const match = fs
+    const files = fs
       .readdirSync(dir)
-      .find((name) => name.endsWith(suffix) && !name.includes('fixed_webview2'))
+      .filter((name) => name.endsWith(suffix) && !name.includes('fixed_webview2'))
+    const exact = files.find((name) => name.includes(`_${version}_`))
+    const match = exact || files[0]
     if (match) return path.join(dir, match)
   }
   return null
