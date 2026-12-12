@@ -105,6 +105,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             cmd::reset_app_routing_rules,
             cmd::get_app_routing_topology,
             cmd::preview_app_routing_yaml,
+            cmd::ensure_profile_rules_uid,
         ])
         .error_handling(tauri_specta::ErrorHandlingMode::Throw)
         .dangerously_cast_bigints_to_number()
@@ -173,12 +174,6 @@ impl From<network_interface::NetworkInterface> for NetworkInterfaceView {
             mac_addr: interface.mac_addr,
         }
     }
-}
-
-#[derive(serde::Serialize, serde::Deserialize, specta::Type)]
-pub struct DelayHistory {
-    pub time: String,
-    pub delay: u16,
 }
 
 fn platform_types() -> specta::Types {

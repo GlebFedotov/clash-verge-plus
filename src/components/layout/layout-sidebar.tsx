@@ -1,14 +1,26 @@
 import { DragDropProvider, KeyboardSensor, PointerSensor } from '@dnd-kit/react'
-import { Box, List, Menu, MenuItem, SvgIcon } from '@mui/material'
+import { AddRounded } from '@mui/icons-material'
+import {
+  alpha,
+  Box,
+  IconButton,
+  List,
+  Menu,
+  MenuItem,
+  SvgIcon,
+  Tooltip,
+} from '@mui/material'
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import iconDark from '@/assets/image/icon_dark.svg?react'
 import iconLight from '@/assets/image/icon_light.svg?react'
 import LogoSvg from '@/assets/image/logo.svg?react'
+import { UnifiedRulesEditorDialog } from '@/components/rule/app-routing/unified-rules-dialog'
 import { useVerge } from '@/hooks/use-verge'
 import { useNavMenuOrder } from '@/pages/_layout/hooks'
 import { navItems } from '@/pages/_navigation'
+import { useAppRefreshers } from '@/providers/app-data-context'
 
 import { SortableItem } from '../base'
 
@@ -29,7 +41,10 @@ export const LayoutSidebar = (props: LayoutSidebarProps) => {
   const { isDark, isCollapsed } = props
   const { t } = useTranslation()
   const { verge, mutateVerge, patchVerge } = useVerge()
+  const { refreshRules, refreshRuleProviders, refreshProxy } =
+    useAppRefreshers()
   const [menuUnlocked, setMenuUnlocked] = useState(false)
+  const [rulesEditorOpen, setRulesEditorOpen] = useState(false)
   const [menuContextPosition, setMenuContextPosition] =
     useState<MenuContextPosition | null>(null)
 
@@ -97,11 +112,49 @@ export const LayoutSidebar = (props: LayoutSidebarProps) => {
     const item = navItemMap.get(path)
     if (!item) return null
 
+    const rulesEndAction =
+      item.path === '/rules' && !isCollapsed && !menuUnlocked ? (
+        <Tooltip title={t('rules.page.appRouting.quickEditTooltip')}>
+          <IconButton
+            size="small"
+            aria-label={t('rules.page.appRouting.quickEditTooltip')}
+            onMouseDown={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation()
+              e.preventDefault()
+              setRulesEditorOpen(true)
+            }}
+            sx={(theme) => ({
+              width: 28,
+              height: 28,
+              p: 0,
+              borderRadius: '50%',
+              flexShrink: 0,
+              color: 'text.secondary',
+              bgcolor: alpha(theme.palette.text.primary, 0.08),
+              transition: 'none',
+              '&:hover': {
+                color: 'primary.main',
+                bgcolor: alpha(theme.palette.primary.main, 0.16),
+              },
+            })}
+          >
+            <AddRounded sx={{ fontSize: 18 }} />
+          </IconButton>
+        </Tooltip>
+      ) : undefined
+
     // A registered sortable, even a disabled one, gets the drag-and-drop ARIA
     // attributes, so screen readers announce every item as a disabled draggable.
     if (!menuUnlocked) {
       return (
-        <LayoutItem key={item.path} to={item.path} icon={item.icon}>
+        <LayoutItem
+          key={item.path}
+          to={item.path}
+          icon={item.icon}
+          endAction={rulesEndAction}
+        >
           {t(item.label)}
         </LayoutItem>
       )
@@ -266,6 +319,18 @@ export const LayoutSidebar = (props: LayoutSidebarProps) => {
       <div className="the-traffic">
         <LayoutTraffic />
       </div>
+
+      {rulesEditorOpen && (
+        <UnifiedRulesEditorDialog
+          open={rulesEditorOpen}
+          onClose={() => setRulesEditorOpen(false)}
+          onApplied={() => {
+            void refreshRules()
+            void refreshRuleProviders()
+            void refreshProxy()
+          }}
+        />
+      )}
     </div>
   )
 }

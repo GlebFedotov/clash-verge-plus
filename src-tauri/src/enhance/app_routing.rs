@@ -8,11 +8,11 @@ use crate::cmd::app_routing::{
     AppRoutingBlock, AppRoutingRule, AppRoutingSettings, AppRoutingState, collect_unique_dirs,
     read_state_file, scan_game_install_dirs_fast_async,
 };
-use crate::config::Config;
+use crate::config::{Config, read_profile_item_file};
 use crate::core::handle::Handle;
+use clash_verge_config_render::{ChainType, SeqMap};
 
-use super::chain::{AsyncChainItemFrom as _, ChainItem, ChainType};
-use super::seq::use_seq;
+use super::chain::load_chain_item;
 
 const LEGACY_MODE_GROUPS: &[&str] = &["🔀 Режим общего VPN", "🎮 Режим игр"];
 
@@ -913,11 +913,14 @@ fn filter_fallback_tokens(tokens: &[&'static str], explicit_exes: &HashSet<Strin
 }
 
 /// Applies unified, leak-free App Routing in-place on an enhanced Clash mapping without injecting extra proxy groups.
+/// Also preserves manual `prepend` / `append` rules authored in native Edit Rules at Layer 1 / Layer 7.
 /// Returns `Some((user_rule_count, system_rule_count))` if active, or `None` if disabled.
 pub fn apply_app_routing_to_mapping(
     config: &mut Mapping,
     state: &AppRoutingState,
     extra_detected_dirs: &[String],
+    manual_prepend: &[String],
+    manual_append: &[String],
 ) -> Option<(usize, usize)> {
     if state.enabled != Some(true) {
         return None;
@@ -973,6 +976,22 @@ pub fn apply_app_routing_to_mapping(
         .map(|s| s.trim().to_ascii_lowercase())
         .collect();
 
+    let clean_manual_prepend: Vec<String> = manual_prepend
+        .iter()
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty() && !legacy_managed.contains(&s.to_ascii_lowercase()))
+        .collect();
+    let clean_manual_append: Vec<String> = manual_append
+        .iter()
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty() && !legacy_managed.contains(&s.to_ascii_lowercase()))
+        .collect();
+    let manual_managed_set: HashSet<String> = clean_manual_prepend
+        .iter()
+        .chain(clean_manual_append.iter())
+        .map(|s| s.to_ascii_lowercase())
+        .collect();
+
     // 1. Classify user blocks cleanly:
     // - Non-browser overrides (domains, IPs, games, apps, custom rules) -> Layer 1 (highest priority after LAN/Steam CDN)
     // - Browser process rules (chrome.exe, msedge.exe, firefox.exe...) -> Layer 5 (below YouTube/AI/Discord service domains!)
@@ -1022,10 +1041,12 @@ pub fn apply_app_routing_to_mapping(
         }
     }
 
-    let user_rule_count = user_explicit_domain.len()
+    let user_rule_count = clean_manual_prepend.len()
+        + user_explicit_domain.len()
         + user_explicit_process.len()
         + user_browser_process.len()
-        + user_append.len();
+        + user_append.len()
+        + clean_manual_append.len();
 
     // 2. Partition subscription rules
     let mut sub_ipv6_drop = Vec::<String>::new();
@@ -1045,7 +1066,11 @@ pub fn apply_app_routing_to_mapping(
         for val in raw_rules {
             let Some(raw) = val.as_str() else { continue };
             let trimmed = raw.trim();
-            if trimmed.is_empty() || legacy_managed.contains(&trimmed.to_ascii_lowercase()) {
+            let trimmed_lc = trimmed.to_ascii_lowercase();
+            if trimmed.is_empty()
+                || legacy_managed.contains(&trimmed_lc)
+                || manual_managed_set.contains(&trimmed_lc)
+            {
                 continue;
             }
             let Some(parsed) = parse_rule_str(trimmed) else {
@@ -1166,8 +1191,11 @@ pub fn apply_app_routing_to_mapping(
         push_line("DOMAIN-SUFFIX,lancache.steamcontent.com,DIRECT".to_owned(), false);
     }
 
-    // [Layer 1] Explicit User Overrides (domains/IPs + non-browser apps & games)
+    // [Layer 1] Explicit User Overrides (native Edit Rules prepend + domains/IPs + non-browser apps & games)
     // Placed ABOVE catch-all games, AdBlock, and service domains so explicit user choices ALWAYS win.
+    for r in clean_manual_prepend {
+        push_line(r, true);
+    }
     for r in user_explicit_domain {
         push_line(r, true);
     }
@@ -1296,8 +1324,11 @@ pub fn apply_app_routing_to_mapping(
         push_line(r, false);
     }
 
-    // [Layer 7] User Append Rules & Final MATCH
+    // [Layer 7] User Append Rules (Apps & Games + native Edit Rules append) & Final MATCH
     for r in user_append {
+        push_line(r, true);
+    }
+    for r in clean_manual_append {
         push_line(r, true);
     }
     push_line(format!("MATCH,{final_match_target}"), false);
@@ -1313,7 +1344,33 @@ pub fn apply_app_routing_to_mapping(
     Some((user_rule_count, system_rule_count))
 }
 
-async fn load_profile_base_mapping(req_profile_uid: Option<&str>) -> Result<(String, String, Mapping)> {
+fn apply_seq_preview(seq: &SeqMap, mut config: Mapping, field: &str) -> Mapping {
+    let mut updated_items = match config.remove(field) {
+        Some(Value::Sequence(items)) => items,
+        _ => Sequence::new(),
+    };
+    if !seq.delete.is_empty() {
+        updated_items.retain(|item| {
+            let name = match item {
+                Value::String(name) => Some(name),
+                Value::Mapping(mapping) => match mapping.get("name") {
+                    Some(Value::String(name)) => Some(name),
+                    _ => None,
+                },
+                _ => None,
+            };
+            name.is_none_or(|name| !seq.delete.contains(name))
+        });
+    }
+    updated_items.splice(..0, seq.prepend.clone());
+    updated_items.extend(seq.append.clone());
+    config.insert(Value::String(field.into()), Value::Sequence(updated_items));
+    config
+}
+
+async fn load_profile_base_mapping(
+    req_profile_uid: Option<&str>,
+) -> Result<(String, String, Mapping, Vec<String>, Vec<String>)> {
     let (uid, name, item, rules_item, proxies_item, groups_item) = {
         let profiles = Config::profiles().await;
         let guard = profiles.latest_arc();
@@ -1335,8 +1392,10 @@ async fn load_profile_base_mapping(req_profile_uid: Option<&str>) -> Result<(Str
         (uid, name, item, rules_item, proxies_item, groups_item)
     };
 
-    let raw_yaml = item.read_file().await.unwrap_or_default();
+    let raw_yaml = read_profile_item_file(item.file.as_deref()).await.unwrap_or_default();
     let mut config = serde_yaml_ng::from_str::<Mapping>(raw_yaml.as_str()).unwrap_or_default();
+    let mut manual_prepend = Vec::new();
+    let mut manual_append = Vec::new();
 
     for (chain_prf_opt, field) in [
         (rules_item, "rules"),
@@ -1344,14 +1403,26 @@ async fn load_profile_base_mapping(req_profile_uid: Option<&str>) -> Result<(Str
         (groups_item, "proxy-groups"),
     ] {
         if let Some(chain_prf) = chain_prf_opt
-            && let Some(chain) = <Option<std::sync::Arc<ChainItem>>>::from_async(&chain_prf).await
+            && let Some(chain) = load_chain_item(&chain_prf).await
             && let ChainType::Rules(seq) | ChainType::Proxies(seq) | ChainType::Groups(seq) = &chain.data
         {
-            config = use_seq(seq.clone(), config, field);
+            if field == "rules" {
+                manual_prepend = seq
+                    .prepend
+                    .iter()
+                    .filter_map(|v| v.as_str().map(str::to_owned))
+                    .collect();
+                manual_append = seq
+                    .append
+                    .iter()
+                    .filter_map(|v| v.as_str().map(str::to_owned))
+                    .collect();
+            }
+            config = apply_seq_preview(seq, config, field);
         }
     }
 
-    Ok((uid, name, config))
+    Ok((uid, name, config, manual_prepend, manual_append))
 }
 
 pub async fn apply_dns_hygiene_enhancement(mut config: Mapping) -> Mapping {
@@ -1370,7 +1441,7 @@ pub async fn apply_dns_hygiene_enhancement(mut config: Mapping) -> Mapping {
 }
 
 pub async fn inspect_profile_topology(req_profile_uid: Option<&str>) -> Result<ProfileRoutingTopology> {
-    let (uid, name, config) = load_profile_base_mapping(req_profile_uid).await?;
+    let (uid, name, config, _, _) = load_profile_base_mapping(req_profile_uid).await?;
     let state = read_state_file().await.unwrap_or_default();
     let mut topo = resolve_topology(&config, &state.settings);
     topo.profile_uid = uid;
@@ -1394,7 +1465,7 @@ pub async fn inspect_profile_topology(req_profile_uid: Option<&str>) -> Result<P
 }
 
 pub async fn build_preview_for_profile(req_profile_uid: Option<&str>, state: &AppRoutingState) -> Result<PreviewOutcome> {
-    let (uid, name, mut config) = load_profile_base_mapping(req_profile_uid).await?;
+    let (uid, name, mut config, manual_prepend, manual_append) = load_profile_base_mapping(req_profile_uid).await?;
     let mut topo = resolve_topology(&config, &state.settings);
     topo.profile_uid = uid;
     topo.profile_name = name;
@@ -1416,7 +1487,9 @@ pub async fn build_preview_for_profile(req_profile_uid: Option<&str>, state: &Ap
     let mut preview_state = state.clone();
     preview_state.enabled = Some(true);
 
-    if let Some((user_count, system_count)) = apply_app_routing_to_mapping(&mut config, &preview_state, &[]) {
+    if let Some((user_count, system_count)) =
+        apply_app_routing_to_mapping(&mut config, &preview_state, &[], &manual_prepend, &manual_append)
+    {
         let rule_lines: Vec<String> = config
             .get("rules")
             .and_then(Value::as_sequence)
@@ -1459,7 +1532,11 @@ pub async fn build_preview_for_profile(req_profile_uid: Option<&str>, state: &Ap
     })
 }
 
-pub async fn apply_app_routing_enhancement(mut config: Mapping) -> Mapping {
+pub async fn apply_app_routing_enhancement(
+    mut config: Mapping,
+    manual_prepend: &[String],
+    manual_append: &[String],
+) -> Mapping {
     let state = match read_state_file().await {
         Ok(s) => s,
         Err(_) => return config,
@@ -1468,7 +1545,7 @@ pub async fn apply_app_routing_enhancement(mut config: Mapping) -> Mapping {
         return config;
     }
     let extra_dirs = scan_game_install_dirs_fast_async().await;
-    let _ = apply_app_routing_to_mapping(&mut config, &state, &extra_dirs);
+    let _ = apply_app_routing_to_mapping(&mut config, &state, &extra_dirs, manual_prepend, manual_append);
     config
 }
 
@@ -1600,7 +1677,7 @@ rules:
             }],
         });
 
-        let counts = apply_app_routing_to_mapping(&mut cfg, &state, &["D:\\CustomGame".into()]);
+        let counts = apply_app_routing_to_mapping(&mut cfg, &state, &["D:\\CustomGame".into()], &[], &[]);
         assert!(counts.is_some());
 
         // ZERO extra proxy-groups injected!
@@ -1700,7 +1777,7 @@ rules:
             }],
         });
 
-        apply_app_routing_to_mapping(&mut cfg, &state, &[]);
+        apply_app_routing_to_mapping(&mut cfg, &state, &[], &[], &[]);
         let rules: Vec<String> = cfg["rules"]
             .as_sequence()
             .unwrap()
@@ -1737,7 +1814,7 @@ rules:
         let mut state = AppRoutingState::default();
         state.enabled = Some(true);
 
-        apply_app_routing_to_mapping(&mut cfg, &state, &[]);
+        apply_app_routing_to_mapping(&mut cfg, &state, &[], &[], &[]);
         let rules: Vec<String> = cfg["rules"]
             .as_sequence()
             .unwrap()

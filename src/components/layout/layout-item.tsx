@@ -16,9 +16,10 @@ interface Props {
   children: string
   icon: ReactNode[]
   sortable?: SortableItemRenderProps
+  endAction?: ReactNode
 }
 export const LayoutItem = (props: Props) => {
-  const { to, children, icon, sortable } = props
+  const { to, children, icon, sortable, endAction } = props
   const { verge } = useVerge()
   const { menu_icon } = verge ?? {}
   const navCollapsed = verge?.collapse_navbar ?? false
@@ -45,7 +46,7 @@ export const LayoutItem = (props: Props) => {
             pt: '5px',
             pb: '5px',
             pl: '5px',
-            pr: '14px',
+            pr: endAction && !navCollapsed ? '7px' : '14px',
             display: 'flex',
             justifyContent: 'flex-start',
             alignItems: 'center',
@@ -136,9 +137,12 @@ export const LayoutItem = (props: Props) => {
             textAlign: 'left',
             m: 0,
             pl: 0,
+            flex: 1,
+            minWidth: 0,
           }}
           primary={children}
         />
+        {endAction && !navCollapsed && endAction}
       </ListItemButton>
     </ListItem>
   )

@@ -113,6 +113,7 @@ interface Props {
   open: boolean
   onClose: () => void
   onApplied?: () => void
+  embedded?: boolean
 }
 
 const BUILTIN_POLICIES = ['DIRECT', 'REJECT', 'REJECT-DROP']
@@ -139,7 +140,12 @@ const CUSTOM_RULE_TYPES = [
   'IP-CIDR',
 ]
 
-export const AppRoutingDialog = ({ open, onClose, onApplied }: Props) => {
+export const AppRoutingDialog = ({
+  open,
+  onClose,
+  onApplied,
+  embedded = false,
+}: Props) => {
   const { t } = useTranslation()
   const { current: currentProfile } = useProfiles()
   const { ruleProviders } = useRulesData()
@@ -882,122 +888,100 @@ export const AppRoutingDialog = ({ open, onClose, onApplied }: Props) => {
     return null
   }
 
-  return (
+  const toolbarActions = (
+    <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+      <Button
+        size="small"
+        variant="outlined"
+        startIcon={<FolderOpenRounded />}
+        onClick={() => setScannerOpen(true)}
+      >
+        {t('rules.page.appRouting.folderScanner')}
+      </Button>
+      <Button
+        size="small"
+        variant="outlined"
+        startIcon={<RefreshRounded />}
+        disabled={scanning || !initDone}
+        onClick={() => void runScan(false)}
+      >
+        {scanning
+          ? t('rules.page.appRouting.scanning')
+          : t('rules.page.appRouting.scanPc')}
+      </Button>
+      <Button
+        size="small"
+        variant="outlined"
+        startIcon={
+          syncingOnline ? (
+            <CircularProgress size={14} color="inherit" />
+          ) : (
+            <CloudSyncRounded />
+          )
+        }
+        disabled={syncingOnline}
+        onClick={handleSyncOnline}
+      >
+        {syncingOnline
+          ? t('rules.page.appRouting.loading')
+          : onlineLoadedAt
+            ? t('rules.page.appRouting.onlineBasesCount', {
+                count: totalOnlineCount,
+              })
+            : t('rules.page.appRouting.onlineBases')}
+      </Button>
+    </Stack>
+  )
+
+  const profileMetaLine = (
+    <Typography variant="caption" color="text.secondary">
+      {t('rules.page.appRouting.profileLabel')}{' '}
+      <strong>{displayProfileName}</strong>
+      {scanResult
+        ? ` · ${t('rules.page.appRouting.pcSummary', {
+            games: scanResult.games.length,
+            exes: scanResult.executables.length,
+          })}`
+        : ''}
+      {totalOnlineCount > 0
+        ? ` · ${t('rules.page.appRouting.onlineSummary', {
+            count: totalOnlineCount,
+          })}`
+        : ''}
+    </Typography>
+  )
+
+  const bodyContent = (
     <>
-      <Dialog
-        open={open}
-        onClose={onClose}
-        maxWidth="xl"
-        fullWidth
-        slotProps={{
-          paper: {
-            sx: {
-              height: '88vh',
-              maxHeight: '88vh',
-              display: 'flex',
-              flexDirection: 'column',
-            },
-          },
+      <DialogContent
+        sx={{
+          px: 3,
+          py: 2,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 1.5,
+          flex: 1,
+          minHeight: 0,
+          overflow: 'hidden',
         }}
       >
-        <DialogTitle sx={{ pb: 1.5, flexShrink: 0 }}>
+        {embedded && (
           <Box
             sx={{
+              flexShrink: 0,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
               flexWrap: 'wrap',
-              gap: 1.5,
+              gap: 1,
             }}
           >
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
-              <AppsRounded color="primary" />
-              <Box>
-                <Typography variant="h6" sx={{ lineHeight: 1.2 }}>
-                  {t('rules.page.appRouting.dialogTitle')}
-                </Typography>
-                <Typography variant="caption" color="text.secondary">
-                  {t('rules.page.appRouting.profileLabel')}{' '}
-                  <strong>{displayProfileName}</strong>
-                  {scanResult
-                    ? ` · ${t('rules.page.appRouting.pcSummary', {
-                        games: scanResult.games.length,
-                        exes: scanResult.executables.length,
-                      })}`
-                    : ''}
-                  {totalOnlineCount > 0
-                    ? ` · ${t('rules.page.appRouting.onlineSummary', {
-                        count: totalOnlineCount,
-                      })}`
-                    : ''}
-                </Typography>
-              </Box>
-            </Box>
-
-            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-              <Button
-                size="small"
-                variant="outlined"
-                startIcon={<FolderOpenRounded />}
-                onClick={() => setScannerOpen(true)}
-              >
-                {t('rules.page.appRouting.folderScanner')}
-              </Button>
-              <Button
-                size="small"
-                variant="outlined"
-                startIcon={<RefreshRounded />}
-                disabled={scanning || !initDone}
-                onClick={() => void runScan(false)}
-              >
-                {scanning
-                  ? t('rules.page.appRouting.scanning')
-                  : t('rules.page.appRouting.scanPc')}
-              </Button>
-              <Button
-                size="small"
-                variant="outlined"
-                startIcon={
-                  syncingOnline ? (
-                    <CircularProgress size={14} color="inherit" />
-                  ) : (
-                    <CloudSyncRounded />
-                  )
-                }
-                disabled={syncingOnline}
-                onClick={handleSyncOnline}
-              >
-                {syncingOnline
-                  ? t('rules.page.appRouting.loading')
-                  : onlineLoadedAt
-                    ? t('rules.page.appRouting.onlineBasesCount', {
-                        count: totalOnlineCount,
-                      })
-                    : t('rules.page.appRouting.onlineBases')}
-              </Button>
-            </Stack>
+            {profileMetaLine}
+            {toolbarActions}
           </Box>
-        </DialogTitle>
+        )}
 
-        <Divider
-          sx={{
-            borderColor: 'var(--card-divider-color, var(--divider-color))',
-          }}
-        />
-
-        <DialogContent
-          sx={{
-            px: 3,
-            py: 2,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 1.5,
-            flex: 1,
-            minHeight: 0,
-            overflow: 'hidden',
-          }}
-        >
-          {/* Global settings strip */}
+        {/* Global settings strip */}
           <Box
             sx={{
               flexShrink: 0,
@@ -2344,7 +2328,62 @@ export const AppRoutingDialog = ({ open, onClose, onApplied }: Props) => {
             </Button>
           </Stack>
         </DialogActions>
-      </Dialog>
+    </>
+  )
+
+  return (
+    <>
+      {embedded ? (
+        bodyContent
+      ) : (
+        <Dialog
+          open={open}
+          onClose={onClose}
+          maxWidth="xl"
+          fullWidth
+          slotProps={{
+            paper: {
+              sx: {
+                height: '88vh',
+                maxHeight: '88vh',
+                display: 'flex',
+                flexDirection: 'column',
+              },
+            },
+          }}
+        >
+          <DialogTitle sx={{ pb: 1.5, flexShrink: 0 }}>
+            <Box
+              sx={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: 1.5,
+              }}
+            >
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
+                <AppsRounded color="primary" />
+                <Box>
+                  <Typography variant="h6" sx={{ lineHeight: 1.2 }}>
+                    {t('rules.page.appRouting.dialogTitle')}
+                  </Typography>
+                  {profileMetaLine}
+                </Box>
+              </Box>
+              {toolbarActions}
+            </Box>
+          </DialogTitle>
+
+          <Divider
+            sx={{
+              borderColor: 'var(--card-divider-color, var(--divider-color))',
+            }}
+          />
+
+          {bodyContent}
+        </Dialog>
+      )}
 
       <FolderScannerDialog
         open={scannerOpen}

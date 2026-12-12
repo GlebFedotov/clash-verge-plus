@@ -3,6 +3,12 @@
     "appRouting": {
       "trigger": "应用与游戏分流",
       "dialogTitle": "应用与游戏分流",
+      "quickEditTooltip": "Edit Rules",
+      "noActiveProfile": "Select an active profile first to edit its rules.",
+      "tabs": {
+        "native": "Native Rules",
+        "apps": "Apps & Games"
+      },
       "profileLabel": "Profile:",
       "profileUnselected": "Not selected",
       "pcSummary": "On PC: {{games}} games, {{exes}} processes",

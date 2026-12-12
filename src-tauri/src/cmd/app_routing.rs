@@ -9,12 +9,12 @@ use tokio::fs;
 
 use super::{CmdResult, StringifyErr as _, WithErrorCode as _, coded_error};
 use crate::cmd::validate::{ValidationNoticeTarget, handle_validation_notice};
-use crate::config::profiles::{PROFILE_WRITE_LOCK, profiles_append_item_safe, profiles_patch_item_safe};
-use crate::config::{Config, PrfItem};
+use crate::config::profiles::{PROFILE_WRITE_LOCK, append_profile, patch_profile_item};
+use crate::config::{Config, PrfItem, from_rules};
 use crate::core::{CoreManager, handle, validate::ValidationOutcome};
-use crate::enhance::seq::SeqMap;
 use crate::process::AsyncHandler;
 use crate::utils::dirs;
+use clash_verge_config_render::SeqMap;
 use clash_verge_logging::{Type, logging};
 
 use crate::enhance::app_routing::{
@@ -547,7 +547,7 @@ async fn resolve_or_create_rules_item(req_profile_uid: Option<&str>) -> CmdResul
         return Ok((target_uid, profile_name, rules_uid, file_name));
     }
 
-    let mut rules_item = PrfItem::from_rules();
+    let mut rules_item = from_rules();
     let new_rules_uid = rules_item
         .uid
         .as_ref()
@@ -559,7 +559,7 @@ async fn resolve_or_create_rules_item(req_profile_uid: Option<&str>) -> CmdResul
         .map(|s| s.as_str().to_owned())
         .ok_or_else(|| coded_error("APP_ROUTING_NO_PROFILE", "generated rules item has no file"))?;
 
-    profiles_append_item_safe(&mut rules_item)
+    append_profile(&mut rules_item)
         .await
         .with_error_code("APP_ROUTING_APPLY_FAILED")?;
 
@@ -574,7 +574,7 @@ async fn resolve_or_create_rules_item(req_profile_uid: Option<&str>) -> CmdResul
         option: Some(next_option),
         ..PrfItem::default()
     };
-    profiles_patch_item_safe(&target_uid, &patch)
+    patch_profile_item(&target_uid, &patch)
         .await
         .with_error_code("APP_ROUTING_APPLY_FAILED")?;
 
@@ -727,6 +727,14 @@ pub async fn apply_app_routing_rules(
     append_lines: Vec<String>,
 ) -> CmdResult<ApplyAppRoutingOutcome> {
     apply_or_reset_internal(profile_uid, state, true, prepend_lines, append_lines).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn ensure_profile_rules_uid(profile_uid: Option<String>) -> CmdResult<String> {
+    let _profile_write_guard = PROFILE_WRITE_LOCK.lock().await;
+    let (_, _, rules_uid, _) = resolve_or_create_rules_item(profile_uid.as_deref()).await?;
+    Ok(rules_uid)
 }
 
 #[tauri::command]

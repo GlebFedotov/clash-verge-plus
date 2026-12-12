@@ -804,6 +804,7 @@ export interface TranslationResources {
           loading: string
           newRuleTarget: string
           newRuleTargetHint: string
+          noActiveProfile: string
           notices: {
             addedItem: string
             alreadyAdded: string
@@ -831,6 +832,7 @@ export interface TranslationResources {
           pickFolderOnPc: string
           profileLabel: string
           profileUnselected: string
+          quickEditTooltip: string
           resetInProfile: string
           roles: {
             anticheat: string
@@ -869,6 +871,10 @@ export interface TranslationResources {
           showMore: string
           showYamlTooltip: string
           starterPack: string
+          tabs: {
+            apps: string
+            native: string
+          }
           trigger: string
         }
         provider: {

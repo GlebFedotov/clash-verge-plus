@@ -113,6 +113,7 @@ export const commands = {
 	resetAppRoutingRules: (profileUid: string | null) => __TAURI_INVOKE<ApplyAppRoutingOutcome>("reset_app_routing_rules", { profileUid }),
 	getAppRoutingTopology: (profileUid: string | null) => __TAURI_INVOKE<ProfileRoutingTopology_Serialize>("get_app_routing_topology", { profileUid }),
 	previewAppRoutingYaml: (profileUid: string | null, state: AppRoutingState_Deserialize) => __TAURI_INVOKE<PreviewOutcome_Serialize>("preview_app_routing_yaml", { profileUid, state }),
+	ensureProfileRulesUid: (profileUid: string | null) => __TAURI_INVOKE<string>("ensure_profile_rules_uid", { profileUid }),
 };
 
 /* Types */

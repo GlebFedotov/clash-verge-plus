@@ -3,6 +3,12 @@
     "appRouting": {
       "trigger": "Приложения и игры",
       "dialogTitle": "Маршрутизация приложений и игр",
+      "quickEditTooltip": "Редактировать правила",
+      "noActiveProfile": "Сначала выберите активный профиль, чтобы редактировать правила.",
+      "tabs": {
+        "native": "Стандартный редактор",
+        "apps": "Приложения и игры"
+      },
       "profileLabel": "Профиль:",
       "profileUnselected": "Не выбран",
       "pcSummary": "На ПК: {{games}} игр, {{exes}} процессов",

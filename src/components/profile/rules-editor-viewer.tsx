@@ -56,6 +56,9 @@ interface Props {
   open: boolean
   onClose: () => void
   onSave?: (prev?: string, curr?: string) => void
+  embedded?: boolean
+  profileDisplayName?: string
+  onVisualizationChange?: (visual: boolean) => void
 }
 
 const portValidator = (value: string): boolean => {
@@ -257,8 +260,18 @@ const findRealIndex = (
 }
 
 export const RulesEditorViewer = (props: Props) => {
-  const { groupsUid, mergeUid, profileUid, property, open, onClose, onSave } =
-    props
+  const {
+    groupsUid,
+    mergeUid,
+    profileUid,
+    property,
+    open,
+    onClose,
+    onSave,
+    embedded = false,
+    profileDisplayName,
+    onVisualizationChange,
+  } = props
   const { t } = useTranslation()
   const themeMode = useThemeMode()
 
@@ -386,6 +399,15 @@ export const RulesEditorViewer = (props: Props) => {
   }
 
   const fetchContent = useCallback(async () => {
+    if (!property) {
+      setPrevData('')
+      setCurrData('')
+      setPrependSeq([])
+      setAppendSeq([])
+      setDeleteSeq([])
+      hasLoadedSeqConfigRef.current = true
+      return
+    }
     hasLoadedSeqConfigRef.current = false
     const data = await readProfileFile(property)
     const obj = parseYamlSafe(data) as ISeqProfileConfig | null | undefined
@@ -395,6 +417,7 @@ export const RulesEditorViewer = (props: Props) => {
 
     if (obj === undefined) {
       setVisualization(false)
+      onVisualizationChange?.(false)
       return
     }
 
@@ -402,11 +425,12 @@ export const RulesEditorViewer = (props: Props) => {
     setAppendSeq((obj?.append || []).filter((rule) => rule !== null))
     setDeleteSeq((obj?.delete || []).filter((rule) => rule !== null))
     hasLoadedSeqConfigRef.current = true
-  }, [property])
+  }, [onVisualizationChange, property])
 
   const handleVisualizationToggle = () => {
     if (visualization) {
       setVisualization(false)
+      onVisualizationChange?.(false)
       return
     }
 
@@ -423,6 +447,7 @@ export const RulesEditorViewer = (props: Props) => {
       setDeleteSeq((obj?.delete ?? []).filter((rule) => rule !== null))
     })
     setVisualization(true)
+    onVisualizationChange?.(true)
   }
 
   // 优化：异步处理大数据yaml.dump，避免UI卡死
@@ -469,10 +494,16 @@ export const RulesEditorViewer = (props: Props) => {
   }, [prependSeq, appendSeq, deleteSeq])
 
   const fetchProfile = useCallback(async () => {
-    const data = await readProfileFile(profileUid) // 原配置文件
-    const groupsData = await readProfileFile(groupsUid) // groups配置文件
-    const mergeData = await readProfileFile(mergeUid) // merge配置文件
-    const globalMergeData = await readProfileFile('Merge') // global merge配置文件
+    if (!profileUid) return
+    const readOptional = (uid: string) =>
+      uid ? readProfileFile(uid).catch(() => '') : Promise.resolve('')
+
+    const [data, groupsData, mergeData, globalMergeData] = await Promise.all([
+      readOptional(profileUid),
+      readOptional(groupsUid),
+      readOptional(mergeUid),
+      readOptional('Merge'),
+    ])
 
     const rulesObj = parseYamlSafe(data) as { rules: [] } | null
 
@@ -589,6 +620,297 @@ export const RulesEditorViewer = (props: Props) => {
     }
   })
 
+  const editorBody = visualization ? (
+    <>
+      <List
+        sx={{
+          width: '50%',
+          padding: '0 10px',
+          overflowY: 'auto',
+          minHeight: 0,
+        }}
+      >
+        <Item>
+          <ListItemText primary={t('rules.modals.editor.form.labels.type')} />
+          <Autocomplete
+            size="small"
+            sx={{ minWidth: '240px' }}
+            renderInput={(params) => <TextField {...params} />}
+            options={rules}
+            value={ruleType}
+            getOptionLabel={(option) =>
+              t(RULE_TYPE_LABEL_KEYS[option.name] ?? option.name)
+            }
+            renderOption={(props, option) => {
+              const { key, ...optionProps } = props
+              const label = t(RULE_TYPE_LABEL_KEYS[option.name] ?? option.name)
+              return (
+                <li key={key} {...optionProps} title={label}>
+                  {label}
+                </li>
+              )
+            }}
+            onChange={(_, value) => value && setRuleType(value)}
+          />
+        </Item>
+        <Item sx={{ display: !(ruleType.required ?? true) ? 'none' : '' }}>
+          <ListItemText
+            primary={t('rules.modals.editor.form.labels.content')}
+          />
+
+          {ruleType.name === 'RULE-SET' && (
+            <Autocomplete
+              size="small"
+              sx={{ minWidth: '240px' }}
+              renderInput={(params) => <TextField {...params} />}
+              options={ruleSetList}
+              value={ruleContent}
+              onChange={(_, value) => value && setRuleContent(value)}
+            />
+          )}
+          {ruleType.name === 'SUB-RULE' && (
+            <Autocomplete
+              size="small"
+              sx={{ minWidth: '240px' }}
+              renderInput={(params) => <TextField {...params} />}
+              options={subRuleList}
+              value={ruleContent}
+              onChange={(_, value) => value && setRuleContent(value)}
+            />
+          )}
+          {ruleType.name !== 'RULE-SET' && ruleType.name !== 'SUB-RULE' && (
+            <TextField
+              autoComplete="new-password"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck="false"
+              size="small"
+              sx={{ minWidth: '240px' }}
+              slotProps={{
+                htmlInput: {
+                  autoCorrect: 'off',
+                  autoCapitalize: 'off',
+                  spellCheck: false,
+                },
+              }}
+              value={ruleContent}
+              required={ruleType.required ?? true}
+              error={(ruleType.required ?? true) && !ruleContent}
+              placeholder={ruleType.example}
+              onChange={(e) => setRuleContent(e.target.value)}
+            />
+          )}
+        </Item>
+        <Item>
+          <ListItemText
+            primary={t('rules.modals.editor.form.labels.proxyPolicy')}
+          />
+          <Autocomplete
+            size="small"
+            sx={{ minWidth: '240px' }}
+            renderInput={(params) => <TextField {...params} />}
+            options={proxyPolicyList}
+            value={proxyPolicy}
+            getOptionLabel={(option) =>
+              t(PROXY_POLICY_LABEL_KEYS[option] ?? option)
+            }
+            renderOption={(props, option) => {
+              const { key, ...optionProps } = props
+              const label = t(PROXY_POLICY_LABEL_KEYS[option] ?? option)
+              return (
+                <li key={key} {...optionProps} title={label}>
+                  {label}
+                </li>
+              )
+            }}
+            onChange={(_, value) => value && setProxyPolicy(value)}
+          />
+        </Item>
+        {ruleType.noResolve && (
+          <Item>
+            <ListItemText
+              primary={t('rules.modals.editor.form.toggles.noResolve')}
+            />
+            <Switch
+              checked={noResolve}
+              onChange={() => setNoResolve(!noResolve)}
+            />
+          </Item>
+        )}
+        <Item>
+          <Button
+            fullWidth
+            variant="contained"
+            startIcon={<VerticalAlignTopRounded />}
+            onClick={() => {
+              try {
+                const raw = validateRule()
+                setPrependSeq((prev) =>
+                  prev.includes(raw) ? prev : [raw, ...prev],
+                )
+              } catch (err: any) {
+                showNotice.error(err)
+              }
+            }}
+          >
+            {t('rules.modals.editor.form.actions.prependRule')}
+          </Button>
+        </Item>
+        <Item>
+          <Button
+            fullWidth
+            variant="contained"
+            startIcon={<VerticalAlignBottomRounded />}
+            onClick={() => {
+              try {
+                const raw = validateRule()
+                setAppendSeq((prev) =>
+                  prev.includes(raw) ? prev : [...prev, raw],
+                )
+              } catch (err: any) {
+                showNotice.error(err)
+              }
+            }}
+          >
+            {t('rules.modals.editor.form.actions.appendRule')}
+          </Button>
+        </Item>
+      </List>
+
+      <List
+        sx={{
+          width: '50%',
+          padding: '0 10px',
+          display: 'flex',
+          flexDirection: 'column',
+          minHeight: 0,
+        }}
+      >
+        <BaseSearchBox onSearch={(match) => setMatch(() => match)} />
+        <GroupedVirtualList
+          items={items}
+          renderItem={renderItem}
+          onReorder={onReorder}
+          style={{
+            flex: 1,
+            height: 'calc(100% - 24px)',
+            marginTop: '8px',
+          }}
+        />
+      </List>
+    </>
+  ) : (
+    <MonacoEditor
+      height="100%"
+      language="yaml"
+      value={currData}
+      theme={themeMode === 'light' ? 'light' : 'vs-dark'}
+      onMount={(editorInstance) => {
+        editorRef.current = editorInstance
+      }}
+      options={{
+        tabSize: 2,
+        minimap: {
+          enabled: document.documentElement.clientWidth >= 1500,
+        },
+        mouseWheelZoom: true,
+        quickSuggestions: {
+          strings: true,
+          comments: true,
+          other: true,
+        },
+        padding: {
+          top: 33,
+        },
+        fontFamily: MONACO_FONT_FAMILY,
+        fontLigatures: false,
+        smoothScrolling: true,
+      }}
+      onChange={(value) => setCurrData(value ?? '')}
+    />
+  )
+
+  if (embedded) {
+    return (
+      <>
+        <DialogContent
+          sx={{
+            px: 3,
+            py: 2,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 1.5,
+            flex: 1,
+            minHeight: 0,
+            overflow: 'hidden',
+          }}
+        >
+          <Box
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 1.5,
+              flexShrink: 0,
+            }}
+          >
+            <Box
+              component="span"
+              sx={{ fontSize: '0.8rem', color: 'text.secondary' }}
+            >
+              {profileDisplayName ? (
+                <>
+                  {t('rules.page.appRouting.profileLabel')}{' '}
+                  <strong>{profileDisplayName}</strong>
+                </>
+              ) : null}
+            </Box>
+            <Button
+              variant="outlined"
+              size="small"
+              onClick={handleVisualizationToggle}
+            >
+              {visualization
+                ? t('shared.editorModes.advanced')
+                : t('shared.editorModes.visualization')}
+            </Button>
+          </Box>
+          <Box
+            sx={{
+              display: 'flex',
+              flex: 1,
+              minHeight: 0,
+              overflow: 'hidden',
+            }}
+          >
+            {editorBody}
+          </Box>
+        </DialogContent>
+
+        <DialogActions
+          sx={{
+            px: 3,
+            py: 2,
+            borderTop:
+              '1px solid var(--card-divider-color, var(--divider-color))',
+            flexShrink: 0,
+          }}
+        >
+          <Button onClick={onClose} variant="outlined">
+            {t('shared.actions.cancel')}
+          </Button>
+          <Button
+            onClick={handleSave}
+            variant="contained"
+            disabled={!property}
+          >
+            {t('shared.actions.save')}
+          </Button>
+        </DialogActions>
+      </>
+    )
+  }
+
   return (
     <Dialog
       open={open}
@@ -619,213 +941,7 @@ export const RulesEditorViewer = (props: Props) => {
       <DialogContent
         sx={{ display: 'flex', width: 'auto', height: 'calc(100vh - 185px)' }}
       >
-        {visualization ? (
-          <>
-            <List
-              sx={{
-                width: '50%',
-                padding: '0 10px',
-              }}
-            >
-              <Item>
-                <ListItemText
-                  primary={t('rules.modals.editor.form.labels.type')}
-                />
-                <Autocomplete
-                  size="small"
-                  sx={{ minWidth: '240px' }}
-                  renderInput={(params) => <TextField {...params} />}
-                  options={rules}
-                  value={ruleType}
-                  getOptionLabel={(option) =>
-                    t(RULE_TYPE_LABEL_KEYS[option.name] ?? option.name)
-                  }
-                  renderOption={(props, option) => {
-                    const { key, ...optionProps } = props
-                    const label = t(
-                      RULE_TYPE_LABEL_KEYS[option.name] ?? option.name,
-                    )
-                    return (
-                      <li key={key} {...optionProps} title={label}>
-                        {label}
-                      </li>
-                    )
-                  }}
-                  onChange={(_, value) => value && setRuleType(value)}
-                />
-              </Item>
-              <Item
-                sx={{ display: !(ruleType.required ?? true) ? 'none' : '' }}
-              >
-                <ListItemText
-                  primary={t('rules.modals.editor.form.labels.content')}
-                />
-
-                {ruleType.name === 'RULE-SET' && (
-                  <Autocomplete
-                    size="small"
-                    sx={{ minWidth: '240px' }}
-                    renderInput={(params) => <TextField {...params} />}
-                    options={ruleSetList}
-                    value={ruleContent}
-                    onChange={(_, value) => value && setRuleContent(value)}
-                  />
-                )}
-                {ruleType.name === 'SUB-RULE' && (
-                  <Autocomplete
-                    size="small"
-                    sx={{ minWidth: '240px' }}
-                    renderInput={(params) => <TextField {...params} />}
-                    options={subRuleList}
-                    value={ruleContent}
-                    onChange={(_, value) => value && setRuleContent(value)}
-                  />
-                )}
-                {ruleType.name !== 'RULE-SET' &&
-                  ruleType.name !== 'SUB-RULE' && (
-                    <TextField
-                      autoComplete="new-password"
-                      autoCorrect="off"
-                      autoCapitalize="off"
-                      spellCheck="false"
-                      size="small"
-                      sx={{ minWidth: '240px' }}
-                      slotProps={{
-                        htmlInput: {
-                          autoCorrect: 'off',
-                          autoCapitalize: 'off',
-                          spellCheck: false,
-                        },
-                      }}
-                      value={ruleContent}
-                      required={ruleType.required ?? true}
-                      error={(ruleType.required ?? true) && !ruleContent}
-                      placeholder={ruleType.example}
-                      onChange={(e) => setRuleContent(e.target.value)}
-                    />
-                  )}
-              </Item>
-              <Item>
-                <ListItemText
-                  primary={t('rules.modals.editor.form.labels.proxyPolicy')}
-                />
-                <Autocomplete
-                  size="small"
-                  sx={{ minWidth: '240px' }}
-                  renderInput={(params) => <TextField {...params} />}
-                  options={proxyPolicyList}
-                  value={proxyPolicy}
-                  getOptionLabel={(option) =>
-                    t(PROXY_POLICY_LABEL_KEYS[option] ?? option)
-                  }
-                  renderOption={(props, option) => {
-                    const { key, ...optionProps } = props
-                    const label = t(PROXY_POLICY_LABEL_KEYS[option] ?? option)
-                    return (
-                      <li key={key} {...optionProps} title={label}>
-                        {label}
-                      </li>
-                    )
-                  }}
-                  onChange={(_, value) => value && setProxyPolicy(value)}
-                />
-              </Item>
-              {ruleType.noResolve && (
-                <Item>
-                  <ListItemText
-                    primary={t('rules.modals.editor.form.toggles.noResolve')}
-                  />
-                  <Switch
-                    checked={noResolve}
-                    onChange={() => setNoResolve(!noResolve)}
-                  />
-                </Item>
-              )}
-              <Item>
-                <Button
-                  fullWidth
-                  variant="contained"
-                  startIcon={<VerticalAlignTopRounded />}
-                  onClick={() => {
-                    try {
-                      const raw = validateRule()
-                      setPrependSeq((prev) =>
-                        prev.includes(raw) ? prev : [raw, ...prev],
-                      )
-                    } catch (err: any) {
-                      showNotice.error(err)
-                    }
-                  }}
-                >
-                  {t('rules.modals.editor.form.actions.prependRule')}
-                </Button>
-              </Item>
-              <Item>
-                <Button
-                  fullWidth
-                  variant="contained"
-                  startIcon={<VerticalAlignBottomRounded />}
-                  onClick={() => {
-                    try {
-                      const raw = validateRule()
-                      setAppendSeq((prev) =>
-                        prev.includes(raw) ? prev : [...prev, raw],
-                      )
-                    } catch (err: any) {
-                      showNotice.error(err)
-                    }
-                  }}
-                >
-                  {t('rules.modals.editor.form.actions.appendRule')}
-                </Button>
-              </Item>
-            </List>
-
-            <List
-              sx={{
-                width: '50%',
-                padding: '0 10px',
-              }}
-            >
-              <BaseSearchBox onSearch={(match) => setMatch(() => match)} />
-              <GroupedVirtualList
-                items={items}
-                renderItem={renderItem}
-                onReorder={onReorder}
-                style={{ height: 'calc(100% - 24px)', marginTop: '8px' }}
-              />
-            </List>
-          </>
-        ) : (
-          <MonacoEditor
-            height="100%"
-            language="yaml"
-            value={currData}
-            theme={themeMode === 'light' ? 'light' : 'vs-dark'}
-            onMount={(editorInstance) => {
-              editorRef.current = editorInstance
-            }}
-            options={{
-              tabSize: 2, // 根据语言类型设置缩进大小
-              minimap: {
-                enabled: document.documentElement.clientWidth >= 1500, // 超过一定宽度显示minimap滚动条
-              },
-              mouseWheelZoom: true, // 按住Ctrl滚轮调节缩放比例
-              quickSuggestions: {
-                strings: true, // 字符串类型的建议
-                comments: true, // 注释类型的建议
-                other: true, // 其他类型的建议
-              },
-              padding: {
-                top: 33, // 顶部padding防止遮挡snippets
-              },
-              fontFamily: MONACO_FONT_FAMILY,
-              fontLigatures: false, // 连字符
-              smoothScrolling: true, // 平滑滚动
-            }}
-            onChange={(value) => setCurrData(value ?? '')}
-          />
-        )}
+        {editorBody}
       </DialogContent>
 
       <DialogActions>

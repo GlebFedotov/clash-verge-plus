@@ -1,9 +1,9 @@
-import { AppsRounded } from '@mui/icons-material'
+import { EditNoteRounded } from '@mui/icons-material'
 import { Button } from '@mui/material'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { AppRoutingDialog } from './app-routing-dialog'
+import { UnifiedRulesEditorDialog } from './unified-rules-dialog'
 
 interface Props {
   onApplied?: () => void
@@ -19,17 +19,19 @@ export const AppRoutingButton = ({ onApplied }: Props) => {
         variant="contained"
         color="primary"
         size="small"
-        startIcon={<AppsRounded />}
+        startIcon={<EditNoteRounded />}
         onClick={() => setOpen(true)}
       >
-        {t('rules.page.appRouting.trigger')}
+        {t('rules.modals.editor.title')}
       </Button>
 
-      <AppRoutingDialog
-        open={open}
-        onClose={() => setOpen(false)}
-        onApplied={onApplied}
-      />
+      {open && (
+        <UnifiedRulesEditorDialog
+          open={open}
+          onClose={() => setOpen(false)}
+          onApplied={onApplied}
+        />
+      )}
     </>
   )
 }

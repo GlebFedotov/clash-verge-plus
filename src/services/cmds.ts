@@ -572,3 +572,7 @@ export async function previewAppRoutingYaml(
 ) {
   return commands.previewAppRoutingYaml(profileUid, state)
 }
+
+export async function ensureProfileRulesUid(profileUid: string | null) {
+  return commands.ensureProfileRulesUid(profileUid)
+}
