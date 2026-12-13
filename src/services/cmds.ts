@@ -23,7 +23,7 @@ export type {
   AppIconRequest_Deserialize as AppIconRequest,
   AppIconResult_Serialize as AppIconResult,
   ApplyAppRoutingOutcome,
-  AppRoutingBlock,
+  AppRoutingBlock_Serialize as AppRoutingBlock,
   AppRoutingRule,
   AppRoutingSettings_Serialize as AppRoutingSettings,
   AppRoutingState_Serialize as AppRoutingState,

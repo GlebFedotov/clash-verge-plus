@@ -18,11 +18,12 @@ use clash_verge_config_render::SeqMap;
 use clash_verge_logging::{Type, logging};
 
 use crate::enhance::app_routing::{
-    PreviewOutcome, ProfileRoutingTopology, build_preview_for_profile, inspect_profile_topology,
+    GAMES_SYNTHETIC_GROUP, PreviewOutcome, ProfileRoutingTopology, build_preview_for_profile, inspect_profile_topology,
+    should_scan_game_dirs,
 };
 
 const APP_ROUTING_FILE: &str = "app_routing.json";
-pub const APP_ROUTING_SCHEMA_VERSION: u32 = 3;
+pub const APP_ROUTING_SCHEMA_VERSION: u32 = 4;
 
 const fn default_legacy_schema_version() -> u32 {
     0
@@ -30,6 +31,14 @@ const fn default_legacy_schema_version() -> u32 {
 
 const fn default_true() -> bool {
     true
+}
+
+fn default_list_action() -> String {
+    "proxy".to_owned()
+}
+
+fn default_rest_mode() -> String {
+    "profile".to_owned()
 }
 
 fn default_unified_mode() -> String {
@@ -139,6 +148,8 @@ pub struct AppRoutingBlock {
     pub category: String,
     pub target: String,
     pub kind: String,
+    #[serde(default)]
+    pub paused: bool,
     pub rules: Vec<AppRoutingRule>,
 }
 
@@ -147,6 +158,12 @@ pub struct AppRoutingBlock {
 pub struct AppRoutingSettings {
     #[serde(default = "default_legacy_schema_version")]
     pub schema_version: u32,
+    #[serde(default = "default_list_action")]
+    pub list_action: String,
+    #[serde(default = "default_rest_mode")]
+    pub rest_mode: String,
+    #[serde(default)]
+    pub rest_direct_groups: Vec<String>,
     #[serde(default = "default_unified_mode")]
     pub whitelist_mode: String,
     #[serde(default = "default_general_mode")]
@@ -177,6 +194,9 @@ impl Default for AppRoutingSettings {
     fn default() -> Self {
         Self {
             schema_version: APP_ROUTING_SCHEMA_VERSION,
+            list_action: "proxy".to_owned(),
+            rest_mode: "profile".to_owned(),
+            rest_direct_groups: Vec::new(),
             whitelist_mode: "unified".to_owned(),
             general_mode: "all".to_owned(),
             games_mode: "follow_group".to_owned(),
@@ -211,14 +231,7 @@ pub struct AppRoutingState {
     pub last_applied_at: Option<i64>,
 }
 
-pub fn normalize_app_routing_state(mut state: AppRoutingState) -> AppRoutingState {
-    if state.enabled.is_none() {
-        let was_applied = state.last_applied_at.is_some()
-            || !state.applied_prepend_lines.is_empty()
-            || !state.applied_append_lines.is_empty();
-        state.enabled = Some(was_applied);
-    }
-
+fn migrate_legacy_schema(state: &mut AppRoutingState) {
     if state.settings.schema_version < 2 {
         match state.settings.whitelist_mode.as_str() {
             "general" => {
@@ -237,8 +250,8 @@ pub fn normalize_app_routing_state(mut state: AppRoutingState) -> AppRoutingStat
                 state.settings.games_mode = "follow_group".to_owned();
             }
         }
-        state.settings.schema_version = APP_ROUTING_SCHEMA_VERSION;
-    } else if state.settings.schema_version < APP_ROUTING_SCHEMA_VERSION {
+        state.settings.schema_version = 3;
+    } else if state.settings.schema_version < 3 {
         if state.settings.whitelist_mode == "manual" {
             state.settings.general_mode = "all".to_owned();
             state.settings.games_mode = "off".to_owned();
@@ -249,30 +262,148 @@ pub fn normalize_app_routing_state(mut state: AppRoutingState) -> AppRoutingStat
                 _ => "follow_group".to_owned(),
             };
         }
+        state.settings.schema_version = 3;
+    }
+
+    if state.settings.schema_version < APP_ROUTING_SCHEMA_VERSION {
+        let old_default_target = state.settings.default_target.trim().to_owned();
+        let all_direct_legacy = old_default_target.eq_ignore_ascii_case("DIRECT")
+            && state
+                .prepend_blocks
+                .iter()
+                .all(|b| b.target.trim().is_empty() || b.target.eq_ignore_ascii_case("DIRECT"));
+
+        if all_direct_legacy {
+            state.settings.list_action = "direct".to_owned();
+            state.settings.default_target = "PROXY".to_owned();
+        } else {
+            state.settings.list_action = "proxy".to_owned();
+        }
+
+        if state.settings.general_mode == "whitelist" && state.settings.list_action != "direct" {
+            state.settings.rest_mode = "all_direct".to_owned();
+            state.settings.rest_direct_groups.clear();
+        } else if state.settings.games_mode == "direct" {
+            state.settings.rest_mode = "groups_direct".to_owned();
+            let game_grp = state.settings.games_group.trim();
+            state.settings.rest_direct_groups = vec![if game_grp.is_empty() {
+                GAMES_SYNTHETIC_GROUP.to_owned()
+            } else {
+                game_grp.to_owned()
+            }];
+        } else {
+            state.settings.rest_mode = "profile".to_owned();
+            state.settings.rest_direct_groups.clear();
+        }
+
+        // Convert blocks whose target matched the old default_target into inheriting blocks ("")
+        // so switching the top sentence immediately updates them without changing effective behavior.
+        if !old_default_target.is_empty() {
+            for blk in state.prepend_blocks.iter_mut().chain(state.append_blocks.iter_mut()) {
+                if blk.target.trim().eq_ignore_ascii_case(&old_default_target) {
+                    blk.target.clear();
+                    for rule in &mut blk.rules {
+                        if rule.target.trim().eq_ignore_ascii_case(&old_default_target) {
+                            rule.target.clear();
+                        }
+                    }
+                }
+            }
+        }
+
         state.settings.schema_version = APP_ROUTING_SCHEMA_VERSION;
     }
+}
 
-    state.settings.whitelist_mode = "unified".to_owned();
-    if state.settings.general_mode != "whitelist" {
-        state.settings.general_mode = "all".to_owned();
-    }
-    if !matches!(state.settings.games_mode.as_str(), "follow_group" | "direct" | "off") {
-        state.settings.games_mode = "follow_group".to_owned();
-    }
-
-    // Strip any references to retired injected mode groups from saved blocks/targets
-    let clean_target = |t: &mut String| {
+fn clean_block_targets(blocks: &mut [AppRoutingBlock]) {
+    let strip_legacy = |t: &mut String| {
         if matches!(t.as_str(), "🔀 Режим общего VPN" | "🎮 Режим игр") {
-            *t = "PROXY".to_owned();
+            t.clear();
         }
     };
-    clean_target(&mut state.settings.default_target);
-    for blk in state.prepend_blocks.iter_mut().chain(state.append_blocks.iter_mut()) {
-        clean_target(&mut blk.target);
-        for rule in &mut blk.rules {
-            clean_target(&mut rule.target);
+    for blk in blocks {
+        strip_legacy(&mut blk.target);
+        if blk.target.trim().is_empty() {
+            blk.target.clear();
+            for rule in &mut blk.rules {
+                rule.target.clear();
+            }
+        } else {
+            for rule in &mut blk.rules {
+                strip_legacy(&mut rule.target);
+            }
         }
     }
+}
+
+pub fn normalize_app_routing_state(mut state: AppRoutingState) -> AppRoutingState {
+    if state.enabled.is_none() {
+        let was_applied = state.last_applied_at.is_some()
+            || !state.applied_prepend_lines.is_empty()
+            || !state.applied_append_lines.is_empty();
+        state.enabled = Some(was_applied);
+    }
+
+    migrate_legacy_schema(&mut state);
+
+    // Enforce v4 invariants cleanly
+    state.settings.whitelist_mode = "unified".to_owned();
+    if !matches!(state.settings.list_action.as_str(), "ignore" | "direct" | "proxy") {
+        state.settings.list_action = "proxy".to_owned();
+    }
+    if !matches!(
+        state.settings.rest_mode.as_str(),
+        "profile" | "all_direct" | "groups_direct"
+    ) {
+        state.settings.rest_mode = "profile".to_owned();
+    }
+
+    let mut seen_groups = HashSet::new();
+    let mut cleaned_groups = Vec::new();
+    for g in &state.settings.rest_direct_groups {
+        let trimmed = g.trim();
+        if trimmed.is_empty()
+            || trimmed.eq_ignore_ascii_case("DIRECT")
+            || matches!(trimmed, "🔀 Режим общего VPN" | "🎮 Режим игр")
+        {
+            continue;
+        }
+        if seen_groups.insert(trimmed.to_owned()) {
+            cleaned_groups.push(trimmed.to_owned());
+        }
+    }
+    state.settings.rest_direct_groups = cleaned_groups;
+
+    if state.settings.list_action == "direct" && state.settings.rest_mode == "all_direct" {
+        state.settings.rest_mode = "profile".to_owned();
+    }
+    if state.settings.rest_mode == "groups_direct" && state.settings.rest_direct_groups.is_empty() {
+        state.settings.rest_mode = "profile".to_owned();
+    }
+    if state.settings.rest_mode != "groups_direct" {
+        state.settings.rest_direct_groups.clear();
+    }
+
+    state.settings.general_mode = if state.settings.rest_mode == "all_direct" {
+        "whitelist".to_owned()
+    } else {
+        "all".to_owned()
+    };
+    state.settings.games_mode = if state.settings.rest_mode == "groups_direct" {
+        "direct".to_owned()
+    } else {
+        "off".to_owned()
+    };
+
+    if matches!(
+        state.settings.default_target.as_str(),
+        "🔀 Режим общего VPN" | "🎮 Режим игр"
+    ) || (state.settings.list_action == "proxy" && state.settings.default_target.eq_ignore_ascii_case("DIRECT"))
+    {
+        state.settings.default_target = "PROXY".to_owned();
+    }
+    clean_block_targets(&mut state.prepend_blocks);
+    clean_block_targets(&mut state.append_blocks);
 
     state
 }
@@ -460,14 +591,16 @@ pub async fn preview_app_routing_yaml(
     state: AppRoutingState,
 ) -> CmdResult<PreviewOutcome> {
     let mut normalized = normalize_app_routing_state(state);
-    let fast_dirs = scan_game_install_dirs_fast_async().await;
-    normalized.detected_game_dirs = collect_unique_dirs(
-        normalized
-            .detected_game_dirs
-            .iter()
-            .map(String::as_str)
-            .chain(fast_dirs.iter().map(String::as_str)),
-    );
+    if should_scan_game_dirs(&normalized, None) {
+        let fast_dirs = scan_game_install_dirs_fast_async().await;
+        normalized.detected_game_dirs = collect_unique_dirs(
+            normalized
+                .detected_game_dirs
+                .iter()
+                .map(String::as_str)
+                .chain(fast_dirs.iter().map(String::as_str)),
+        );
+    }
     build_preview_for_profile(profile_uid.as_deref(), &normalized)
         .await
         .with_error_code("APP_ROUTING_PREVIEW_FAILED")
@@ -622,7 +755,8 @@ async fn apply_or_reset_internal(
     };
 
     state = normalize_app_routing_state(state);
-    state.enabled = Some(enabled);
+    let effective_enabled = enabled && state.settings.list_action != "ignore";
+    state.enabled = Some(effective_enabled);
 
     // Unified Rust enhancement handles rule layering directly — keep SeqMap clean of legacy managed flat lines.
     let _ = (prepend_lines, append_lines);
@@ -632,7 +766,7 @@ async fn apply_or_reset_internal(
     seq_map.prepend = merge_managed_rules(seq_map.prepend, &prev_state.applied_prepend_lines, &next_prepend, true);
     seq_map.append = merge_managed_rules(seq_map.append, &prev_state.applied_append_lines, &next_append, false);
 
-    if enabled {
+    if effective_enabled && should_scan_game_dirs(&state, None) {
         let fast_dirs = scan_game_install_dirs_fast_async().await;
         state.detected_game_dirs = collect_unique_dirs(
             state
@@ -646,7 +780,7 @@ async fn apply_or_reset_internal(
     state.applied_prepend_lines = next_prepend;
     state.applied_append_lines = next_append;
     state.last_profile_uid = Some(target_uid.clone());
-    if enabled {
+    if effective_enabled {
         state.last_applied_at = Some(chrono::Utc::now().timestamp());
     }
 
@@ -691,7 +825,7 @@ async fn apply_or_reset_internal(
         ValidationOutcome::Valid
     };
 
-    let applied_count = if !enabled {
+    let applied_count = if !effective_enabled {
         0
     } else {
         build_preview_for_profile(Some(&target_uid), &state)
@@ -703,7 +837,7 @@ async fn apply_or_reset_internal(
         info,
         Type::Cmd,
         "App Routing (enabled={}) applied {} rules to profile {} ({})",
-        enabled,
+        effective_enabled,
         applied_count,
         profile_name,
         target_uid
@@ -743,6 +877,9 @@ pub async fn reset_app_routing_rules(profile_uid: Option<String>) -> CmdResult<A
     let mut state = read_state_file().await.unwrap_or_default();
     state.prepend_blocks.clear();
     state.append_blocks.clear();
+    state.settings.list_action = "proxy".to_owned();
+    state.settings.rest_mode = "profile".to_owned();
+    state.settings.rest_direct_groups.clear();
     apply_or_reset_internal(profile_uid, state, false, Vec::new(), Vec::new()).await
 }
 

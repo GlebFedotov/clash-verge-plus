@@ -45,6 +45,7 @@ interface Props {
   onClose: () => void
   targetOptions: string[]
   defaultTarget: string
+  globalTargetLabel?: string
   onAddBlock: (block: AppRoutingBlock) => void
 }
 
@@ -53,6 +54,7 @@ export const FolderScannerDialog = ({
   onClose,
   targetOptions,
   defaultTarget,
+  globalTargetLabel,
   onAddBlock,
 }: Props) => {
   const { t } = useTranslation()
@@ -61,7 +63,7 @@ export const FolderScannerDialog = ({
   const [scanResult, setScanResult] = useState<FolderScanResult | null>(null)
   const [blockName, setBlockName] = useState('')
   const [folderRegex, setFolderRegex] = useState('')
-  const [selectedTarget, setSelectedTarget] = useState(defaultTarget || 'PROXY')
+  const [selectedTarget, setSelectedTarget] = useState(defaultTarget)
   const [selectedExes, setSelectedExes] = useState<Set<string>>(() => new Set())
   const [selectedAcs, setSelectedAcs] = useState<Set<string>>(() => new Set())
   const [showUtils, setShowUtils] = useState(false)
@@ -80,7 +82,7 @@ export const FolderScannerDialog = ({
       setFolderPathInput(result.folderPath)
       setBlockName(result.folderName)
       setFolderRegex(result.folderRegex)
-      setSelectedTarget(defaultTarget || 'PROXY')
+      setSelectedTarget(defaultTarget)
       setSelectedExes(
         new Set(result.mainExes.filter((e) => e.checked).map((e) => e.name)),
       )
@@ -177,9 +179,12 @@ export const FolderScannerDialog = ({
       )
     : null
 
-  const safeSelectedTarget = targetOptions.includes(selectedTarget)
-    ? selectedTarget
-    : (targetOptions[0] ?? 'PROXY')
+  const safeSelectedTarget =
+    selectedTarget === ''
+      ? ''
+      : targetOptions.includes(selectedTarget)
+        ? selectedTarget
+        : ''
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
@@ -270,10 +275,22 @@ export const FolderScannerDialog = ({
               />
               <Select
                 size="small"
+                displayEmpty
                 value={safeSelectedTarget}
                 onChange={(e) => setSelectedTarget(e.target.value)}
-                sx={{ minWidth: 145 }}
+                renderValue={(val) =>
+                  val
+                    ? val
+                    : `↳ ${globalTargetLabel || targetOptions[0] || 'PROXY'}`
+                }
+                sx={{ minWidth: 155 }}
               >
+                <MenuItem value="">
+                  {t('rules.page.appRouting.inheritOption', {
+                    target: globalTargetLabel || targetOptions[0] || 'PROXY',
+                  })}
+                </MenuItem>
+                <Divider sx={{ my: 0.5 }} />
                 {targetOptions.map((opt) => (
                   <MenuItem key={opt} value={opt}>
                     {opt}

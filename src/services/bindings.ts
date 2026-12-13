@@ -145,13 +145,27 @@ export type AppIconResult_Serialize = {
 	dataUrl: string | null,
 };
 
-export type AppRoutingBlock = {
+export type AppRoutingBlock = AppRoutingBlock_Serialize | AppRoutingBlock_Deserialize;
+
+export type AppRoutingBlock_Deserialize = {
 	id: string,
 	sourceId: string,
 	name: string,
 	category: string,
 	target: string,
 	kind: string,
+	paused?: boolean,
+	rules: AppRoutingRule[],
+};
+
+export type AppRoutingBlock_Serialize = {
+	id: string,
+	sourceId: string,
+	name: string,
+	category: string,
+	target: string,
+	kind: string,
+	paused: boolean,
 	rules: AppRoutingRule[],
 };
 
@@ -168,6 +182,9 @@ export type AppRoutingSettings = AppRoutingSettings_Serialize | AppRoutingSettin
 
 export type AppRoutingSettings_Deserialize = {
 	schemaVersion?: number,
+	listAction?: string,
+	restMode?: string,
+	restDirectGroups?: string[],
 	whitelistMode?: string,
 	generalMode?: string,
 	gamesMode?: string,
@@ -188,6 +205,9 @@ export type AppRoutingSettings_Deserialize = {
 
 export type AppRoutingSettings_Serialize = {
 	schemaVersion: number,
+	listAction: string,
+	restMode: string,
+	restDirectGroups: string[],
 	whitelistMode: string,
 	generalMode: string,
 	gamesMode: string,
@@ -211,8 +231,8 @@ export type AppRoutingState = AppRoutingState_Serialize | AppRoutingState_Deseri
 export type AppRoutingState_Deserialize = {
 	enabled?: boolean | null,
 	settings?: AppRoutingSettings_Deserialize,
-	prependBlocks?: AppRoutingBlock[],
-	appendBlocks?: AppRoutingBlock[],
+	prependBlocks?: AppRoutingBlock_Deserialize[],
+	appendBlocks?: AppRoutingBlock_Deserialize[],
 	detectedGameDirs?: string[],
 	appliedPrependLines?: string[],
 	appliedAppendLines?: string[],
@@ -223,8 +243,8 @@ export type AppRoutingState_Deserialize = {
 export type AppRoutingState_Serialize = {
 	enabled: boolean | null,
 	settings: AppRoutingSettings_Serialize,
-	prependBlocks: AppRoutingBlock[],
-	appendBlocks: AppRoutingBlock[],
+	prependBlocks: AppRoutingBlock_Serialize[],
+	appendBlocks: AppRoutingBlock_Serialize[],
 	detectedGameDirs: string[],
 	appliedPrependLines: string[],
 	appliedAppendLines: string[],
@@ -901,26 +921,34 @@ export type ProfileRoutingTopology_Deserialize = {
 	profileUid: string,
 	profileName: string,
 	mainGroup: string,
+	profileMatchTarget: string,
 	gamesGroup: string,
 	hasDedicatedGamesGroup: boolean,
 	detectedServices: string[],
+	ruleGroups: string[],
 	selectableGroups: string[],
 	hasPrivateIpsProvider: boolean,
 	liveMainNode?: string | null,
 	liveGamesNode?: string | null,
+	liveGroupNodes: { [key in string]: string },
+	liveDirectGroups: string[],
 };
 
 export type ProfileRoutingTopology_Serialize = {
 	profileUid: string,
 	profileName: string,
 	mainGroup: string,
+	profileMatchTarget: string,
 	gamesGroup: string,
 	hasDedicatedGamesGroup: boolean,
 	detectedServices: string[],
+	ruleGroups: string[],
 	selectableGroups: string[],
 	hasPrivateIpsProvider: boolean,
 	liveMainNode: string | null,
 	liveGamesNode: string | null,
+	liveGroupNodes: { [key in string]: string },
+	liveDirectGroups: string[],
 };
 
 export type ProfileSelection = ProfileSelection_Serialize | ProfileSelection_Deserialize;

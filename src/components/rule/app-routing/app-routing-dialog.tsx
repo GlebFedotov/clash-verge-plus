@@ -2,19 +2,26 @@ import {
   AddRounded,
   AppsRounded,
   AutoFixHighRounded,
+  CheckBoxOutlined,
   CheckCircleOutlineRounded,
+  CheckRounded,
+  ChevronRightRounded,
+  CloseRounded,
   CloudSyncRounded,
   CodeRounded,
   DeleteOutlineRounded,
   ExpandLessRounded,
   ExpandMoreRounded,
   FolderOpenRounded,
-  InfoOutlined,
+  KeyboardArrowDownRounded,
   LinkRounded,
+  PauseRounded,
+  PlayArrowRounded,
   RefreshRounded,
   RestartAltRounded,
   SearchRounded,
   SportsEsportsRounded,
+  SwapHorizRounded,
   TuneRounded,
   WarningAmberRounded,
 } from '@mui/icons-material'
@@ -23,6 +30,7 @@ import {
   alpha,
   Box,
   Button,
+  Checkbox,
   Chip,
   CircularProgress,
   Collapse,
@@ -34,6 +42,7 @@ import {
   FormControlLabel,
   IconButton,
   InputAdornment,
+  Menu,
   MenuItem,
   Select,
   Stack,
@@ -89,7 +98,9 @@ import {
   syncOnlineCatalogs,
 } from './online-catalog'
 import {
+  GAMES_SYNTHETIC_GROUP,
   LEGACY_MODE_GROUPS,
+  type ListAction,
   buildCustomRuleBlock,
   buildDetectedExeBlock,
   buildDetectedGameBlock,
@@ -101,7 +112,14 @@ import {
   computeDiagnostics,
   createDefaultAppRoutingState,
   formatRuleLine,
+  groupBlocksByEffectiveRoute,
   isBlockInState,
+  isGamesBypassActive,
+  normalizeListAction,
+  normalizeRestMode,
+  resolveBlockEffectiveTarget,
+  resolveGlobalTarget,
+  resolveNewCardTarget,
 } from './rule-engine'
 import type {
   CatalogCategory,
@@ -191,11 +209,21 @@ export const AppRoutingDialog = ({
   const [showAdvancedSettings, setShowAdvancedSettings] = useState(false)
   const [customFolderInput, setCustomFolderInput] = useState('')
   const [scannerOpen, setScannerOpen] = useState(false)
+  const [restMenuAnchor, setRestMenuAnchor] = useState<HTMLElement | null>(null)
+  const [selectMode, setSelectMode] = useState(false)
+  const [selectedBlockIds, setSelectedBlockIds] = useState<string[]>([])
+  const [collapsedSections, setCollapsedSections] = useState<
+    Record<string, boolean>
+  >({})
+  const [moveMenuState, setMoveMenuState] = useState<{
+    anchor: HTMLElement
+    blockIds: string[]
+  } | null>(null)
 
   const [customRuleType, setCustomRuleType] = useState('PROCESS-NAME')
   const [customRuleValue, setCustomRuleValue] = useState('')
   const [customRuleName, setCustomRuleName] = useState('')
-  const [customRuleTarget, setCustomRuleTarget] = useState('PROXY')
+  const [customRuleTarget, setCustomRuleTarget] = useState('')
 
   const [customSrcName, setCustomSrcName] = useState('')
   const [customSrcUrl, setCustomSrcUrl] = useState('')
@@ -269,7 +297,7 @@ export const AppRoutingDialog = ({
     [ruleProviders],
   )
 
-  const targetOptions = useMemo(() => {
+  const proxyTargetOptions = useMemo(() => {
     const groups = (proxyView?.groups ?? [])
       .map((g) => g.name)
       .filter(
@@ -279,33 +307,43 @@ export const AppRoutingDialog = ({
     const topoGroups = topology?.selectableGroups ?? []
     const merged: string[] = []
     const addUnique = (name?: string) => {
-      if (name && !merged.includes(name) && !LEGACY_MODE_GROUPS.has(name)) {
+      if (
+        name &&
+        !merged.includes(name) &&
+        !LEGACY_MODE_GROUPS.has(name) &&
+        !BUILTIN_POLICIES.includes(name)
+      ) {
         merged.push(name)
       }
     }
     for (const g of groups) addUnique(g)
     for (const g of topoGroups) addUnique(g)
-    for (const policy of BUILTIN_POLICIES) addUnique(policy)
-
-    // Keep PROXY selectable if profile has no groups yet or saved rules reference it
-    const needsProxyFallback =
-      groups.length === 0 ||
-      routingState.settings.defaultTarget === 'PROXY' ||
-      routingState.prependBlocks.some((b) => b.target === 'PROXY')
-    if (needsProxyFallback) {
+    if (
+      merged.length === 0 ||
+      routingState.settings.defaultTarget === 'PROXY'
+    ) {
       addUnique('PROXY')
-    }
-    // Preserve any custom/node target already saved on a block
-    for (const blk of routingState.prependBlocks) {
-      addUnique(blk.target)
     }
     return merged
   }, [
     proxyView,
-    routingState.prependBlocks,
     routingState.settings.defaultTarget,
     topology?.selectableGroups,
   ])
+
+  const targetOptions = useMemo(() => {
+    const merged: string[] = [...proxyTargetOptions]
+    const addUnique = (name?: string) => {
+      if (name && !merged.includes(name) && !LEGACY_MODE_GROUPS.has(name)) {
+        merged.push(name)
+      }
+    }
+    for (const policy of BUILTIN_POLICIES) addUnique(policy)
+    for (const blk of routingState.prependBlocks) {
+      if (blk.target) addUnique(blk.target)
+    }
+    return merged
+  }, [proxyTargetOptions, routingState.prependBlocks])
 
   const syncAllOnline = useCallback(
     async (silent = false) => {
@@ -381,25 +419,42 @@ export const AppRoutingDialog = ({
         ])
         if (!active) return
 
-        // Prefer the real visible main VPN group over generic "PROXY" for newly added rules
+        // Prefer the real visible main VPN group over generic "PROXY"
         const resolvedDefaultTarget =
-          savedState.settings.defaultTarget === 'PROXY' &&
+          (!savedState.settings.defaultTarget ||
+            savedState.settings.defaultTarget === 'PROXY' ||
+            savedState.settings.defaultTarget === 'DIRECT') &&
           topo?.mainGroup &&
           topo.mainGroup !== 'DIRECT' &&
           topo.selectableGroups.includes(topo.mainGroup)
             ? topo.mainGroup
             : savedState.settings.defaultTarget || topo?.mainGroup || 'PROXY'
 
+        // Resolve synthetic __games__ marker to the profile's dedicated games group if present
+        const rawRestGroups = savedState.settings.restDirectGroups ?? []
+        const resolvedRestGroups =
+          topo?.hasDedicatedGamesGroup &&
+          topo.gamesGroup &&
+          rawRestGroups.includes(GAMES_SYNTHETIC_GROUP)
+            ? Array.from(
+                new Set(
+                  rawRestGroups.map((g) =>
+                    g === GAMES_SYNTHETIC_GROUP ? topo.gamesGroup : g,
+                  ),
+                ),
+              )
+            : rawRestGroups
+
         const syncedState: AppRoutingState = {
           ...savedState,
           settings: {
             ...savedState.settings,
             defaultTarget: resolvedDefaultTarget,
+            restDirectGroups: resolvedRestGroups,
           },
         }
         setRoutingState(syncedState)
         setTopology(topo)
-        setCustomRuleTarget(resolvedDefaultTarget)
         setScanResult(scan)
 
         if (!autoSyncTriggeredRef.current && !initialOnlineCache.isFresh) {
@@ -529,6 +584,76 @@ export const AppRoutingDialog = ({
 
   const activeLivePreview = open ? livePreview : null
 
+  const effectiveMainGroup =
+    routingState.settings.mainGroup || topology?.mainGroup || 'VPN'
+  const hasDedicatedGamesGroup = Boolean(topology?.hasDedicatedGamesGroup)
+  const effectiveGamesGroup =
+    routingState.settings.gamesGroup || topology?.gamesGroup || ''
+
+  const listAction: ListAction = normalizeListAction(
+    routingState.settings.listAction,
+  )
+  const isIgnored = listAction === 'ignore'
+  const restDirectGroups = useMemo(
+    () => routingState.settings.restDirectGroups ?? [],
+    [routingState.settings.restDirectGroups],
+  )
+  const restMode = normalizeRestMode(
+    routingState.settings.restMode,
+    listAction,
+    restDirectGroups,
+  )
+  const gamesBypassActive = isGamesBypassActive(
+    routingState.settings,
+    effectiveGamesGroup,
+    hasDedicatedGamesGroup,
+  )
+
+  const safeProxyTarget = useMemo(() => {
+    const dt = routingState.settings.defaultTarget
+    if (dt && proxyTargetOptions.includes(dt)) return dt
+    if (
+      topology?.mainGroup &&
+      proxyTargetOptions.includes(topology.mainGroup)
+    ) {
+      return topology.mainGroup
+    }
+    return proxyTargetOptions[0] ?? 'PROXY'
+  }, [
+    proxyTargetOptions,
+    routingState.settings.defaultTarget,
+    topology?.mainGroup,
+  ])
+
+  const effectiveSettingsView = useMemo(
+    () => ({
+      ...routingState.settings,
+      listAction,
+      defaultTarget: safeProxyTarget,
+      restMode,
+      restDirectGroups,
+    }),
+    [
+      listAction,
+      restDirectGroups,
+      restMode,
+      routingState.settings,
+      safeProxyTarget,
+    ],
+  )
+
+  const globalTargetLabel = resolveGlobalTarget(
+    effectiveSettingsView,
+    effectiveMainGroup,
+  )
+
+  const safeCustomRuleTarget =
+    customRuleTarget === ''
+      ? ''
+      : targetOptions.includes(customRuleTarget)
+        ? customRuleTarget
+        : ''
+
   const effectiveBundle = useMemo(
     () =>
       buildEffectiveRuleLines(
@@ -538,6 +663,7 @@ export const AppRoutingDialog = ({
         topology
           ? {
               mainGroup: topology.mainGroup,
+              profileMatchTarget: topology.profileMatchTarget,
               gamesGroup: topology.gamesGroup,
               hasDedicatedGamesGroup: topology.hasDedicatedGamesGroup,
             }
@@ -563,30 +689,174 @@ export const AppRoutingDialog = ({
         routingState.prependBlocks,
         routingState.appendBlocks,
         (key, params) => t(key, params),
+        {
+          settings: effectiveSettingsView,
+          fallbackProxyGroup: effectiveMainGroup,
+        },
       ),
-    [routingState.prependBlocks, routingState.appendBlocks, t],
+    [
+      effectiveMainGroup,
+      effectiveSettingsView,
+      routingState.appendBlocks,
+      routingState.prependBlocks,
+      t,
+    ],
   )
 
-  const effectiveMainGroup =
-    routingState.settings.mainGroup || topology?.mainGroup || 'VPN'
-  const hasDedicatedGamesGroup = Boolean(topology?.hasDedicatedGamesGroup)
-  const effectiveGamesGroup =
-    routingState.settings.gamesGroup || topology?.gamesGroup || ''
-  const effectiveGamesMode = useMemo(() => {
-    const raw = routingState.settings.gamesMode
-    if (raw === 'off' || raw === 'direct') return raw
-    return hasDedicatedGamesGroup ? 'follow_group' : 'direct'
-  }, [hasDedicatedGamesGroup, routingState.settings.gamesMode])
+  const bypassableGroups = useMemo(() => {
+    const groups = [...(topology?.ruleGroups ?? [])]
+    if (!hasDedicatedGamesGroup && !groups.includes(GAMES_SYNTHETIC_GROUP)) {
+      groups.push(GAMES_SYNTHETIC_GROUP)
+    }
+    return groups
+  }, [hasDedicatedGamesGroup, topology?.ruleGroups])
 
-  const safeDefaultTarget = targetOptions.includes(
-    routingState.settings.defaultTarget,
+  const menuGroupOptions = useMemo(() => {
+    const merged = [...bypassableGroups]
+    for (const grp of restDirectGroups) {
+      if (!merged.includes(grp)) merged.push(grp)
+    }
+    return merged
+  }, [bypassableGroups, restDirectGroups])
+
+  const bypassableGroupSet = useMemo(
+    () => new Set(bypassableGroups),
+    [bypassableGroups],
   )
-    ? routingState.settings.defaultTarget
-    : (targetOptions[0] ?? 'PROXY')
 
-  const safeCustomRuleTarget = targetOptions.includes(customRuleTarget)
-    ? customRuleTarget
-    : safeDefaultTarget
+  const liveDirectGroupSet = useMemo(
+    () => new Set(topology?.liveDirectGroups ?? []),
+    [topology?.liveDirectGroups],
+  )
+
+  const conflictingDirectGroups = useMemo(() => {
+    if (isIgnored || liveDirectGroupSet.size === 0) return []
+    const found: string[] = []
+    for (const blk of [
+      ...routingState.prependBlocks,
+      ...routingState.appendBlocks,
+    ]) {
+      if (blk.paused) continue
+      const eff = resolveBlockEffectiveTarget(
+        blk,
+        effectiveSettingsView,
+        effectiveMainGroup,
+      )
+      if (
+        eff.toUpperCase() !== 'DIRECT' &&
+        liveDirectGroupSet.has(eff) &&
+        !found.includes(eff)
+      ) {
+        found.push(eff)
+      }
+    }
+    return found
+  }, [
+    effectiveMainGroup,
+    effectiveSettingsView,
+    isIgnored,
+    liveDirectGroupSet,
+    routingState.appendBlocks,
+    routingState.prependBlocks,
+  ])
+
+  const routeSections = useMemo(
+    () =>
+      groupBlocksByEffectiveRoute(
+        routingState.prependBlocks,
+        effectiveSettingsView,
+        effectiveMainGroup,
+      ),
+    [effectiveMainGroup, effectiveSettingsView, routingState.prependBlocks],
+  )
+
+  const showGroupedSections = routeSections.length > 1
+
+  const validBlockIdSet = useMemo(
+    () => new Set(routingState.prependBlocks.map((b) => b.id)),
+    [routingState.prependBlocks],
+  )
+  const activeSelectedIds = useMemo(
+    () => selectedBlockIds.filter((id) => validBlockIdSet.has(id)),
+    [selectedBlockIds, validBlockIdSet],
+  )
+  const activeSelectedSet = useMemo(
+    () => new Set(activeSelectedIds),
+    [activeSelectedIds],
+  )
+  const allSelectedPaused = useMemo(() => {
+    if (activeSelectedIds.length === 0) return false
+    return routingState.prependBlocks
+      .filter((b) => activeSelectedSet.has(b.id))
+      .every((b) => b.paused)
+  }, [activeSelectedIds.length, activeSelectedSet, routingState.prependBlocks])
+
+  const formatRestGroupLabel = useCallback(
+    (grp: string) =>
+      grp === GAMES_SYNTHETIC_GROUP
+        ? t('rules.page.appRouting.restMenu.allPcGames')
+        : grp,
+    [t],
+  )
+
+  const handleSetListAction = (nextAction: ListAction) => {
+    updateAndPersist((prev) => {
+      const prevGroups = prev.settings.restDirectGroups ?? []
+      let nextRestMode = normalizeRestMode(
+        prev.settings.restMode,
+        nextAction,
+        prevGroups,
+      )
+      let nextRestGroups = prevGroups
+      if (nextAction === 'direct' && nextRestMode === 'all_direct') {
+        nextRestMode = 'profile'
+        nextRestGroups = []
+      }
+      return {
+        ...prev,
+        settings: {
+          ...prev.settings,
+          listAction: nextAction,
+          restMode: nextRestMode,
+          restDirectGroups: nextRestGroups,
+          defaultTarget:
+            nextAction === 'proxy'
+              ? safeProxyTarget
+              : prev.settings.defaultTarget,
+        },
+      }
+    })
+  }
+
+  const handleSetRestMode = (nextMode: 'profile' | 'all_direct') => {
+    setRestMenuAnchor(null)
+    updateAndPersist((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        restMode: nextMode,
+        restDirectGroups: [],
+      },
+    }))
+  }
+
+  const handleToggleRestDirectGroup = (groupName: string) => {
+    updateAndPersist((prev) => {
+      const current = prev.settings.restDirectGroups ?? []
+      const exists = current.includes(groupName)
+      const nextGroups = exists
+        ? current.filter((g) => g !== groupName)
+        : [...current, groupName]
+      return {
+        ...prev,
+        settings: {
+          ...prev.settings,
+          restMode: nextGroups.length > 0 ? 'groups_direct' : 'profile',
+          restDirectGroups: nextGroups,
+        },
+      }
+    })
+  }
 
   const handleAddCard = async (card: UnifiedCatalogCard) => {
     if (card.added) {
@@ -595,7 +865,13 @@ export const AppRoutingDialog = ({
       )
       return
     }
-    const target = safeDefaultTarget
+    const target = resolveNewCardTarget({
+      cardCategory: card.category,
+      settings: effectiveSettingsView,
+      gamesGroup: effectiveGamesGroup,
+      hasDedicatedGamesGroup,
+      fallbackProxyGroup: effectiveMainGroup,
+    })
     let newBlock: AppRoutingBlock
 
     if (card.kind === 'offline') {
@@ -647,13 +923,12 @@ export const AppRoutingDialog = ({
     showNotice.success(
       t('rules.page.appRouting.notices.addedItem', {
         name: card.name,
-        target,
+        target: target || globalTargetLabel,
       }),
     )
   }
 
   const handleApplyStarterPreset = () => {
-    const target = safeDefaultTarget
     const starterIds = ['discord_app', 'telegram_app', 'youtube_svc', 'ai_all']
     let added = 0
     updateAndPersist((prev) => {
@@ -669,12 +944,7 @@ export const AppRoutingDialog = ({
           )
         ) {
           nextBlocks.push(
-            buildOfflineAppBlock(
-              item,
-              target,
-              prev.settings,
-              availableRuleSets,
-            ),
+            buildOfflineAppBlock(item, '', prev.settings, availableRuleSets),
           )
           added += 1
         }
@@ -685,7 +955,7 @@ export const AppRoutingDialog = ({
       showNotice.success(
         t('rules.page.appRouting.notices.starterAdded', {
           count: added,
-          target,
+          target: globalTargetLabel,
         }),
       )
     } else {
@@ -749,11 +1019,95 @@ export const AppRoutingDialog = ({
     }))
   }
 
+  const handleToggleBlockPaused = (blockId: string) => {
+    updateAndPersist((prev) => ({
+      ...prev,
+      prependBlocks: prev.prependBlocks.map((b) =>
+        b.id === blockId ? { ...b, paused: !b.paused } : b,
+      ),
+    }))
+  }
+
+  const handleBulkMoveBlocks = (
+    blockIds: readonly string[],
+    nextTarget: string,
+  ) => {
+    if (blockIds.length === 0) return
+    const idSet = new Set(blockIds)
+    updateAndPersist((prev) => ({
+      ...prev,
+      prependBlocks: prev.prependBlocks.map((b) =>
+        idSet.has(b.id)
+          ? {
+              ...b,
+              target: nextTarget,
+              rules: b.rules.map((r) => ({ ...r, target: nextTarget })),
+            }
+          : b,
+      ),
+    }))
+    setMoveMenuState(null)
+    showNotice.success(
+      t('rules.page.appRouting.bulk.movedNotice', {
+        count: blockIds.length,
+        target: nextTarget || globalTargetLabel,
+      }),
+    )
+  }
+
+  const handleBulkSetPaused = (
+    blockIds: readonly string[],
+    paused: boolean,
+  ) => {
+    if (blockIds.length === 0) return
+    const idSet = new Set(blockIds)
+    updateAndPersist((prev) => ({
+      ...prev,
+      prependBlocks: prev.prependBlocks.map((b) =>
+        idSet.has(b.id) ? { ...b, paused } : b,
+      ),
+    }))
+  }
+
+  const handleBulkDeleteBlocks = (blockIds: readonly string[]) => {
+    if (blockIds.length === 0) return
+    const idSet = new Set(blockIds)
+    const remainingCount = routingState.prependBlocks.filter(
+      (b) => !idSet.has(b.id),
+    ).length
+    updateAndPersist((prev) => ({
+      ...prev,
+      prependBlocks: prev.prependBlocks.filter((b) => !idSet.has(b.id)),
+    }))
+    setSelectedBlockIds((prev) => prev.filter((id) => !idSet.has(id)))
+    if (remainingCount === 0) {
+      setSelectMode(false)
+    }
+    showNotice.success(
+      t('rules.page.appRouting.bulk.deletedNotice', { count: blockIds.length }),
+    )
+  }
+
+  const handleToggleSelectBlock = (blockId: string) => {
+    setSelectedBlockIds((prev) =>
+      prev.includes(blockId)
+        ? prev.filter((id) => id !== blockId)
+        : [...prev, blockId],
+    )
+  }
+
   const handleDeleteBlock = (blockId: string) => {
+    const remainingCount = routingState.prependBlocks.filter(
+      (b) => b.id !== blockId,
+    ).length
     updateAndPersist((prev) => ({
       ...prev,
       prependBlocks: prev.prependBlocks.filter((b) => b.id !== blockId),
     }))
+    setSelectedBlockIds((prev) => prev.filter((id) => id !== blockId))
+    if (remainingCount === 0) {
+      setSelectMode(false)
+    }
   }
 
   const handleDeleteRule = (blockId: string, ruleId: string) => {
@@ -829,12 +1183,20 @@ export const AppRoutingDialog = ({
       const fresh = await getAppRoutingState()
       setRoutingState(fresh)
       void refreshProxy()
-      showNotice.success(
-        t('rules.page.appRouting.notices.appliedSuccess', {
-          count: outcome.appliedCount,
-          profile: cleanProfileDisplayName(outcome.profileName),
-        }),
-      )
+      if (isIgnored) {
+        showNotice.success(
+          t('rules.page.appRouting.notices.appliedIgnoredSuccess', {
+            profile: cleanProfileDisplayName(outcome.profileName),
+          }),
+        )
+      } else {
+        showNotice.success(
+          t('rules.page.appRouting.notices.appliedSuccess', {
+            count: outcome.appliedCount,
+            profile: cleanProfileDisplayName(outcome.profileName),
+          }),
+        )
+      }
       onApplied?.()
       onClose()
     } catch (err) {
@@ -854,6 +1216,8 @@ export const AppRoutingDialog = ({
       }
       const fresh = await getAppRoutingState()
       setRoutingState(fresh)
+      setSelectMode(false)
+      setSelectedBlockIds([])
       void refreshProxy()
       showNotice.success(
         t('rules.page.appRouting.notices.resetSuccess', {
@@ -951,6 +1315,285 @@ export const AppRoutingDialog = ({
     </Typography>
   )
 
+  const renderBlockCard = (block: AppRoutingBlock) => {
+    const expanded = Boolean(expandedBlockIds[block.id])
+    const effectiveTarget = resolveBlockEffectiveTarget(
+      block,
+      effectiveSettingsView,
+      effectiveMainGroup,
+    )
+    const isInherited = !block.target.trim()
+    const media = resolveBlockMedia(
+      block.sourceId,
+      block.name,
+      block.rules.map((r) => r.value),
+    )
+    const isSelected = activeSelectedSet.has(block.id)
+
+    return (
+      <Box
+        key={block.id}
+        sx={(theme) => ({
+          bgcolor: isSelected
+            ? alpha(theme.palette.primary.main, 0.14)
+            : 'var(--card-background-color, background.paper)',
+          borderRadius: '10px',
+          overflow: 'hidden',
+          flexShrink: 0,
+          opacity: block.paused ? 0.54 : 1,
+        })}
+      >
+        <Box
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 0.75,
+            px: 1.15,
+            py: 0.85,
+          }}
+        >
+          <Box
+            sx={{
+              minWidth: 0,
+              flex: 1,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 0.75,
+            }}
+          >
+            {selectMode && (
+              <Checkbox
+                size="small"
+                checked={isSelected}
+                onChange={() => handleToggleSelectBlock(block.id)}
+                sx={{ p: 0.25, flexShrink: 0 }}
+              />
+            )}
+            <Box
+              onClick={() =>
+                setExpandedBlockIds((prev) => ({
+                  ...prev,
+                  [block.id]: !prev[block.id],
+                }))
+              }
+              sx={{
+                minWidth: 0,
+                flex: 1,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 0.85,
+              }}
+            >
+              {expanded ? (
+                <ExpandLessRounded
+                  fontSize="small"
+                  sx={{ color: 'text.secondary', flexShrink: 0 }}
+                />
+              ) : (
+                <ExpandMoreRounded
+                  fontSize="small"
+                  sx={{ color: 'text.secondary', flexShrink: 0 }}
+                />
+              )}
+              <AppAvatar
+                name={block.name}
+                category={block.category}
+                localDataUrl={lookupLocalIconForBlock(block)}
+                media={media}
+                isFolder={block.sourceId.startsWith('folder_')}
+                size={30}
+              />
+              <Box sx={{ minWidth: 0, flex: 1 }}>
+                <Box
+                  sx={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 0.65,
+                    minWidth: 0,
+                  }}
+                >
+                  <Typography
+                    variant="subtitle2"
+                    noWrap
+                    sx={{ lineHeight: 1.3 }}
+                  >
+                    {block.name}
+                  </Typography>
+                  {block.paused && (
+                    <Box
+                      component="span"
+                      sx={(theme) => ({
+                        px: 0.65,
+                        py: 0.1,
+                        borderRadius: '6px',
+                        fontSize: '0.68rem',
+                        fontWeight: 600,
+                        lineHeight: 1.35,
+                        bgcolor: alpha(theme.palette.text.primary, 0.1),
+                        color: 'text.secondary',
+                        flexShrink: 0,
+                      })}
+                    >
+                      {t('rules.page.appRouting.pausedBadge')}
+                    </Box>
+                  )}
+                </Box>
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{ display: 'block', lineHeight: 1.25 }}
+                >
+                  {t('rules.page.appRouting.rulesCount', {
+                    count: block.rules.length,
+                  })}
+                </Typography>
+              </Box>
+            </Box>
+          </Box>
+
+          <Stack
+            direction="row"
+            spacing={0.35}
+            sx={{ alignItems: 'center', flexShrink: 0 }}
+          >
+            <Select
+              size="small"
+              displayEmpty
+              value={isInherited ? '' : block.target}
+              onChange={(e) =>
+                handleChangeBlockTarget(block.id, e.target.value)
+              }
+              renderValue={(val) => (val ? val : `↳ ${globalTargetLabel}`)}
+              sx={(theme) => ({
+                minWidth: 118,
+                maxWidth: 156,
+                height: 30,
+                borderRadius: '8px',
+                fontSize: '0.78rem',
+                fontWeight: isInherited ? 500 : 600,
+                color: isInherited ? 'text.secondary' : 'text.primary',
+                bgcolor: 'var(--input-background-color, action.hover)',
+                '& .MuiSelect-select': {
+                  py: 0.35,
+                  pl: 1,
+                  pr: '26px !important',
+                },
+                '& .MuiOutlinedInput-notchedOutline': {
+                  border: 'none',
+                },
+                '&:hover': {
+                  boxShadow: `inset 0 0 0 1px ${alpha(theme.palette.text.primary, 0.14)}`,
+                },
+              })}
+            >
+              <MenuItem value="">
+                {t('rules.page.appRouting.inheritOption', {
+                  target: globalTargetLabel,
+                })}
+              </MenuItem>
+              <Divider sx={{ my: 0.5 }} />
+              {targetOptions.map((opt) => (
+                <MenuItem key={opt} value={opt}>
+                  {opt}
+                </MenuItem>
+              ))}
+            </Select>
+            <Tooltip
+              title={
+                block.paused
+                  ? t('rules.page.appRouting.resumeBlockTooltip')
+                  : t('rules.page.appRouting.pauseBlockTooltip')
+              }
+            >
+              <IconButton
+                size="small"
+                color={block.paused ? 'primary' : 'default'}
+                onClick={() => handleToggleBlockPaused(block.id)}
+                sx={{
+                  color: block.paused ? 'primary.main' : 'text.secondary',
+                  '&:hover': { color: 'primary.main' },
+                }}
+              >
+                {block.paused ? (
+                  <PlayArrowRounded fontSize="small" />
+                ) : (
+                  <PauseRounded fontSize="small" />
+                )}
+              </IconButton>
+            </Tooltip>
+            <IconButton
+              size="small"
+              onClick={() => handleDeleteBlock(block.id)}
+              sx={{
+                color: 'text.secondary',
+                '&:hover': { color: 'error.main' },
+              }}
+            >
+              <DeleteOutlineRounded fontSize="small" />
+            </IconButton>
+          </Stack>
+        </Box>
+
+        <Collapse in={expanded}>
+          <Box
+            sx={{
+              mx: 1.15,
+              mb: 1,
+              p: 1,
+              borderRadius: '8px',
+              bgcolor: 'var(--inset-background-color, action.hover)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 0.5,
+            }}
+          >
+            {block.rules.map((rule) => (
+              <Box
+                key={rule.id}
+                sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 1,
+                }}
+              >
+                <Box
+                  sx={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 0.75,
+                    minWidth: 0,
+                  }}
+                >
+                  <Chip
+                    label={getRoleLabel(rule.role)}
+                    size="small"
+                    variant="outlined"
+                  />
+                  <Typography
+                    variant="caption"
+                    sx={{ fontFamily: 'monospace' }}
+                    noWrap
+                  >
+                    {formatRuleLine(rule, effectiveTarget)}
+                  </Typography>
+                </Box>
+                <IconButton
+                  size="small"
+                  onClick={() => handleDeleteRule(block.id, rule.id)}
+                >
+                  <DeleteOutlineRounded fontSize="inherit" />
+                </IconButton>
+              </Box>
+            ))}
+          </Box>
+        </Collapse>
+      </Box>
+    )
+  }
+
   const bodyContent = (
     <>
       <DialogContent
@@ -981,151 +1624,373 @@ export const AppRoutingDialog = ({
           </Box>
         )}
 
-        {/* Global settings strip */}
+        {/* Unified natural-sentence routing controls */}
         <Box
           sx={{
             flexShrink: 0,
             display: 'flex',
             flexDirection: 'column',
-            gap: 1,
-            px: 1.75,
-            py: 1.25,
+            gap: 1.15,
+            px: 2,
+            py: 1.4,
             borderRadius: '14px',
             bgcolor: 'var(--inset-background-color, action.hover)',
           }}
         >
-          {/* Row 1: General traffic, Other games, Route for new rules */}
+          {/* Row 1: Natural sentence */}
           <Box
             sx={{
               display: 'flex',
               flexWrap: 'wrap',
               alignItems: 'center',
-              gap: 1.5,
+              rowGap: 0.85,
+              columnGap: 0.75,
             }}
           >
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-              <Typography variant="body2" color="text.secondary">
-                {t('rules.page.appRouting.generalTraffic')}
-              </Typography>
-              <Select
-                size="small"
-                value={
-                  routingState.settings.generalMode === 'whitelist'
-                    ? 'whitelist'
-                    : 'all'
-                }
-                onChange={(e) => {
-                  const generalMode = e.target.value
-                  updateAndPersist((prev) => ({
-                    ...prev,
-                    settings: { ...prev.settings, generalMode },
-                  }))
-                }}
-                sx={{ minWidth: 230 }}
-              >
-                <MenuItem value="all">
-                  {t('rules.page.appRouting.generalModeAll', {
-                    group: effectiveMainGroup,
-                  })}
-                </MenuItem>
-                <MenuItem value="whitelist">
-                  {t('rules.page.appRouting.generalModeWhitelist')}
-                </MenuItem>
-              </Select>
-            </Box>
+            <Typography
+              variant="body2"
+              color="text.secondary"
+              sx={{ fontWeight: 500, whiteSpace: 'nowrap' }}
+            >
+              {t('rules.page.appRouting.sentenceListed')}
+            </Typography>
 
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-              <Typography variant="body2" color="text.secondary">
-                {t('rules.page.appRouting.otherGames')}
-              </Typography>
-              <Select
-                size="small"
-                value={effectiveGamesMode}
-                onChange={(e) => {
-                  const gamesMode = e.target.value
-                  updateAndPersist((prev) => ({
-                    ...prev,
-                    settings: { ...prev.settings, gamesMode },
-                  }))
-                }}
-                sx={{ minWidth: 245 }}
-              >
-                {hasDedicatedGamesGroup && (
-                  <MenuItem value="follow_group">
-                    {topology?.liveGamesNode
-                      ? t('rules.page.appRouting.gamesModeFollowGroupNow', {
-                          group: effectiveGamesGroup,
-                          now: topology.liveGamesNode,
-                        })
-                      : t('rules.page.appRouting.gamesModeFollowGroup', {
-                          group: effectiveGamesGroup,
-                        })}
-                  </MenuItem>
-                )}
-                <MenuItem value="direct">
-                  {t('rules.page.appRouting.gamesModeDirect')}
-                </MenuItem>
-                <MenuItem value="off">
-                  {t('rules.page.appRouting.gamesModeOff')}
-                </MenuItem>
-              </Select>
-            </Box>
+            <Select
+              size="small"
+              value={listAction}
+              onChange={(e) =>
+                handleSetListAction(e.target.value as ListAction)
+              }
+              renderValue={(val) => {
+                const act = val as ListAction
+                const dotColor =
+                  act === 'ignore'
+                    ? 'text.disabled'
+                    : act === 'direct'
+                      ? 'success.main'
+                      : 'primary.main'
+                return (
+                  <Box
+                    sx={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 0.75,
+                    }}
+                  >
+                    <Box
+                      component="span"
+                      sx={{
+                        width: 7,
+                        height: 7,
+                        borderRadius: '50%',
+                        bgcolor: dotColor,
+                        flexShrink: 0,
+                      }}
+                    />
+                    <Box
+                      component="span"
+                      sx={{
+                        color:
+                          act === 'ignore' ? 'text.secondary' : 'text.primary',
+                      }}
+                    >
+                      {t(`rules.page.appRouting.actionClosed.${act}`)}
+                    </Box>
+                  </Box>
+                )
+              }}
+              sx={(theme) => ({
+                height: 34,
+                borderRadius: '10px',
+                bgcolor:
+                  theme.palette.mode === 'light'
+                    ? 'var(--card-background-color, #ffffff)'
+                    : 'var(--input-background-color, background.paper)',
+                boxShadow:
+                  theme.palette.mode === 'light'
+                    ? '0 1px 2px rgba(15, 23, 42, 0.06)'
+                    : 'none',
+                fontSize: '0.84rem',
+                fontWeight: 600,
+                '& .MuiSelect-select': {
+                  py: 0.45,
+                  pl: 1.25,
+                  pr: '30px !important',
+                  display: 'flex',
+                  alignItems: 'center',
+                  lineHeight: 1.3,
+                },
+                '& .MuiOutlinedInput-notchedOutline': {
+                  border: 'none',
+                },
+                '&:hover': {
+                  boxShadow: `inset 0 0 0 1px ${alpha(theme.palette.text.primary, 0.14)}`,
+                },
+                '&.Mui-focused': {
+                  boxShadow: `0 0 0 2px ${alpha(theme.palette.primary.main, 0.35)}`,
+                },
+              })}
+            >
+              <MenuItem value="ignore">
+                {t('rules.page.appRouting.actionOption.ignore')}
+              </MenuItem>
+              <MenuItem value="direct">
+                {t('rules.page.appRouting.actionOption.direct')}
+              </MenuItem>
+              <MenuItem value="proxy">
+                {t('rules.page.appRouting.actionOption.proxy')}
+              </MenuItem>
+            </Select>
 
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-              <Tooltip title={t('rules.page.appRouting.newRuleTargetHint')}>
-                <Box
-                  sx={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 0.4,
-                    cursor: 'help',
-                  }}
-                >
-                  <Typography variant="body2" color="text.secondary">
-                    {t('rules.page.appRouting.newRuleTarget')}
-                  </Typography>
-                  <InfoOutlined
-                    sx={{ fontSize: 15, color: 'text.secondary' }}
-                  />
-                </Box>
-              </Tooltip>
+            {listAction === 'proxy' && (
               <Select
                 size="small"
-                value={safeDefaultTarget}
+                value={safeProxyTarget}
                 onChange={(e) => {
                   const target = e.target.value
-                  setCustomRuleTarget(target)
                   updateAndPersist((prev) => ({
                     ...prev,
                     settings: { ...prev.settings, defaultTarget: target },
                   }))
                 }}
-                sx={{ minWidth: 140 }}
+                sx={(theme) => ({
+                  height: 34,
+                  minWidth: 128,
+                  borderRadius: '10px',
+                  bgcolor:
+                    theme.palette.mode === 'light'
+                      ? 'var(--card-background-color, #ffffff)'
+                      : 'var(--input-background-color, background.paper)',
+                  boxShadow:
+                    theme.palette.mode === 'light'
+                      ? '0 1px 2px rgba(15, 23, 42, 0.06)'
+                      : 'none',
+                  fontSize: '0.84rem',
+                  fontWeight: 600,
+                  '& .MuiSelect-select': {
+                    py: 0.45,
+                    pl: 1.25,
+                    pr: '30px !important',
+                    display: 'flex',
+                    alignItems: 'center',
+                    lineHeight: 1.3,
+                  },
+                  '& .MuiOutlinedInput-notchedOutline': {
+                    border: 'none',
+                  },
+                  '&:hover': {
+                    boxShadow: `inset 0 0 0 1px ${alpha(theme.palette.text.primary, 0.14)}`,
+                  },
+                  '&.Mui-focused': {
+                    boxShadow: `0 0 0 2px ${alpha(theme.palette.primary.main, 0.35)}`,
+                  },
+                })}
               >
-                {targetOptions.map((opt) => (
+                {proxyTargetOptions.map((opt) => (
                   <MenuItem key={opt} value={opt}>
                     {opt}
                   </MenuItem>
                 ))}
               </Select>
-            </Box>
+            )}
+
+            {!isIgnored && (
+              <Box
+                sx={{
+                  display: 'inline-flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  rowGap: 0.75,
+                  columnGap: 0.75,
+                }}
+              >
+                <Typography
+                  variant="body2"
+                  color="text.secondary"
+                  sx={{ fontWeight: 500, whiteSpace: 'nowrap' }}
+                >
+                  {restMode === 'profile'
+                    ? t('rules.page.appRouting.restPrefixProfile')
+                    : restMode === 'all_direct'
+                      ? t('rules.page.appRouting.restPrefixAllDirect')
+                      : t('rules.page.appRouting.restPrefixGroupsDirect')}
+                </Typography>
+
+                <Box
+                  role="button"
+                  tabIndex={0}
+                  aria-haspopup="menu"
+                  aria-expanded={Boolean(restMenuAnchor)}
+                  onClick={(e) => setRestMenuAnchor(e.currentTarget)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      setRestMenuAnchor(e.currentTarget)
+                    }
+                  }}
+                  sx={(theme) => ({
+                    minHeight: 34,
+                    pl: restMode === 'groups_direct' ? 0.75 : 1.25,
+                    pr: 0.85,
+                    py: 0.4,
+                    borderRadius: '10px',
+                    bgcolor:
+                      theme.palette.mode === 'light'
+                        ? 'var(--card-background-color, #ffffff)'
+                        : 'var(--input-background-color, background.paper)',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: 0.5,
+                    cursor: 'pointer',
+                    userSelect: 'none',
+                    outline: 'none',
+                    fontSize: '0.84rem',
+                    fontWeight: restMode === 'profile' ? 500 : 600,
+                    color:
+                      restMode === 'profile'
+                        ? 'text.secondary'
+                        : 'text.primary',
+                    boxShadow: restMenuAnchor
+                      ? `0 0 0 2px ${alpha(theme.palette.primary.main, 0.35)}`
+                      : theme.palette.mode === 'light'
+                        ? '0 1px 2px rgba(15, 23, 42, 0.06)'
+                        : 'none',
+                    '&:hover': {
+                      boxShadow: restMenuAnchor
+                        ? `0 0 0 2px ${alpha(theme.palette.primary.main, 0.35)}`
+                        : `inset 0 0 0 1px ${alpha(theme.palette.text.primary, 0.14)}`,
+                    },
+                    '&:focus-visible': {
+                      boxShadow: `0 0 0 2px ${alpha(theme.palette.primary.main, 0.35)}`,
+                    },
+                  })}
+                >
+                  {restMode === 'profile' ? (
+                    <span>{t('rules.page.appRouting.restClosedProfile')}</span>
+                  ) : restMode === 'all_direct' ? (
+                    <span>
+                      {t('rules.page.appRouting.restClosedAllDirect')}
+                    </span>
+                  ) : (
+                    restDirectGroups.map((grp) => (
+                      <Box
+                        key={grp}
+                        component="span"
+                        sx={(theme) => ({
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 0.35,
+                          height: 24,
+                          pl: 0.85,
+                          pr: 0.45,
+                          borderRadius: '7px',
+                          bgcolor: alpha(theme.palette.primary.main, 0.16),
+                          color: 'text.primary',
+                          fontSize: '0.8rem',
+                          fontWeight: 600,
+                          lineHeight: 1,
+                        })}
+                      >
+                        <span>{formatRestGroupLabel(grp)}</span>
+                        <Box
+                          component="span"
+                          role="button"
+                          tabIndex={-1}
+                          onMouseDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            handleToggleRestDirectGroup(grp)
+                          }}
+                          sx={(theme) => ({
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            width: 16,
+                            height: 16,
+                            borderRadius: '50%',
+                            color: 'text.secondary',
+                            '&:hover': {
+                              bgcolor: alpha(theme.palette.text.primary, 0.14),
+                              color: 'text.primary',
+                            },
+                          })}
+                        >
+                          <CloseRounded sx={{ fontSize: 12 }} />
+                        </Box>
+                      </Box>
+                    ))
+                  )}
+                  <KeyboardArrowDownRounded
+                    sx={{
+                      fontSize: 18,
+                      color: 'text.secondary',
+                      ml: 0.15,
+                      flexShrink: 0,
+                    }}
+                  />
+                </Box>
+
+                {restMode !== 'profile' && (
+                  <Typography
+                    variant="body2"
+                    color="text.secondary"
+                    sx={{ fontWeight: 500, whiteSpace: 'nowrap' }}
+                  >
+                    {restMode === 'all_direct'
+                      ? t('rules.page.appRouting.restSuffixSingular')
+                      : t('rules.page.appRouting.restSuffixPlural')}
+                  </Typography>
+                )}
+              </Box>
+            )}
           </Box>
 
-          {/* Row 2: +Launcher, +Anti-cheat (outside Advanced!), contextual hint, Advanced toggle */}
+          {/* Subtle warning ONLY when an active block targets a selector currently pointing to DIRECT */}
+          {conflictingDirectGroups.length > 0 && (
+            <Box
+              sx={(theme) => ({
+                display: 'flex',
+                alignItems: 'center',
+                gap: 0.85,
+                px: 1.25,
+                py: 0.65,
+                borderRadius: '10px',
+                bgcolor: alpha(theme.palette.warning.main, 0.12),
+                color: 'warning.main',
+              })}
+            >
+              <WarningAmberRounded sx={{ fontSize: 17, flexShrink: 0 }} />
+              <Typography
+                variant="caption"
+                sx={{ color: 'text.primary', lineHeight: 1.35 }}
+              >
+                {t('rules.page.appRouting.liveDirectConflict', {
+                  groups: conflictingDirectGroups
+                    .map((g) => `«${g}»`)
+                    .join(', '),
+                })}
+              </Typography>
+            </Box>
+          )}
+
+          {/* Row 2: +Launcher, +Anti-cheat, Advanced toggle */}
           <Box
             sx={{
               display: 'flex',
               flexWrap: 'wrap',
               alignItems: 'center',
-              gap: 1.5,
+              gap: 2,
             }}
           >
             <Tooltip title={t('rules.page.appRouting.addLauncherHint')}>
               <FormControlLabel
-                sx={{ m: 0, gap: 1 }}
+                disabled={isIgnored}
+                sx={{ m: 0, gap: 1, opacity: isIgnored ? 0.5 : 1 }}
                 control={
                   <Switch
                     size="small"
+                    disabled={isIgnored}
                     checked={routingState.settings.addLauncher}
                     onChange={(e) => {
                       const checked = e.target.checked
@@ -1149,10 +2014,12 @@ export const AppRoutingDialog = ({
 
             <Tooltip title={t('rules.page.appRouting.addAnticheatHint')}>
               <FormControlLabel
-                sx={{ m: 0, gap: 1 }}
+                disabled={isIgnored}
+                sx={{ m: 0, gap: 1, opacity: isIgnored ? 0.5 : 1 }}
                 control={
                   <Switch
                     size="small"
+                    disabled={isIgnored}
                     checked={routingState.settings.addAnticheat}
                     onChange={(e) => {
                       const checked = e.target.checked
@@ -1174,39 +2041,44 @@ export const AppRoutingDialog = ({
               />
             </Tooltip>
 
-            {hasDedicatedGamesGroup &&
-              effectiveGamesMode === 'follow_group' && (
-                <Typography
-                  variant="caption"
-                  color="text.secondary"
-                  sx={{ flex: 1, minWidth: 220 }}
-                >
-                  {t('rules.page.appRouting.followGroupHint', {
-                    group: effectiveGamesGroup,
-                  })}
-                </Typography>
-              )}
-
             <Button
               size="small"
-              variant={showAdvancedSettings ? 'contained' : 'outlined'}
+              variant={showAdvancedSettings ? 'contained' : 'text'}
               color={showAdvancedSettings ? 'primary' : 'inherit'}
               startIcon={<TuneRounded />}
               onClick={() => setShowAdvancedSettings((v) => !v)}
-              sx={{ ml: 'auto' }}
+              sx={(theme) => ({
+                ml: 'auto',
+                height: 30,
+                px: 1.25,
+                borderRadius: '9px',
+                ...(showAdvancedSettings
+                  ? {}
+                  : {
+                      bgcolor: alpha(theme.palette.text.primary, 0.06),
+                      '&:hover': {
+                        bgcolor: alpha(theme.palette.text.primary, 0.11),
+                      },
+                    }),
+              })}
             >
               {t('rules.page.appRouting.advancedSettings')}
             </Button>
           </Box>
 
           <Collapse in={showAdvancedSettings}>
-            <Divider sx={{ my: 0.5 }} />
+            <Divider
+              sx={{
+                my: 0.5,
+                borderColor: 'var(--card-divider-color, var(--divider-color))',
+              }}
+            />
             <Box
               sx={{
                 display: 'flex',
                 flexDirection: 'column',
-                gap: 1,
-                pt: 0.5,
+                gap: 1.1,
+                pt: 0.65,
               }}
             >
               <Box
@@ -1214,7 +2086,7 @@ export const AppRoutingDialog = ({
                   display: 'flex',
                   flexWrap: 'wrap',
                   alignItems: 'center',
-                  gap: 1.5,
+                  gap: 1.75,
                 }}
               >
                 <FormControlLabel
@@ -1239,7 +2111,7 @@ export const AppRoutingDialog = ({
                   }
                 />
 
-                {routingState.settings.generalMode === 'whitelist' && (
+                {restMode === 'all_direct' && !isIgnored && (
                   <FormControlLabel
                     sx={{ m: 0, gap: 1 }}
                     control={
@@ -1297,30 +2169,34 @@ export const AppRoutingDialog = ({
                   }
                 />
 
-                <FormControlLabel
-                  sx={{ m: 0, gap: 1 }}
-                  control={
-                    <Switch
-                      size="small"
-                      checked={routingState.settings.useOnlineGamesProvider}
-                      onChange={(e) => {
-                        const checked = e.target.checked
-                        updateAndPersist((prev) => ({
-                          ...prev,
-                          settings: {
-                            ...prev.settings,
-                            useOnlineGamesProvider: checked,
-                          },
-                        }))
-                      }}
-                    />
-                  }
-                  label={
-                    <Typography variant="body2">
-                      {t('rules.page.appRouting.advanced.onlineGamesProvider')}
-                    </Typography>
-                  }
-                />
+                {gamesBypassActive && (
+                  <FormControlLabel
+                    sx={{ m: 0, gap: 1 }}
+                    control={
+                      <Switch
+                        size="small"
+                        checked={routingState.settings.useOnlineGamesProvider}
+                        onChange={(e) => {
+                          const checked = e.target.checked
+                          updateAndPersist((prev) => ({
+                            ...prev,
+                            settings: {
+                              ...prev.settings,
+                              useOnlineGamesProvider: checked,
+                            },
+                          }))
+                        }}
+                      />
+                    }
+                    label={
+                      <Typography variant="body2">
+                        {t(
+                          'rules.page.appRouting.advanced.onlineGamesProvider',
+                        )}
+                      </Typography>
+                    }
+                  />
+                )}
 
                 <FormControlLabel
                   sx={{ m: 0, gap: 1 }}
@@ -1374,7 +2250,7 @@ export const AppRoutingDialog = ({
                           settings: { ...prev.settings, mainGroup: val },
                         }))
                       }}
-                      sx={{ minWidth: 155 }}
+                      sx={{ minWidth: 155, height: 32 }}
                     >
                       <MenuItem value="">
                         {t('rules.page.appRouting.advanced.autoGroup', {
@@ -1389,63 +2265,23 @@ export const AppRoutingDialog = ({
                     </Select>
                   </Box>
 
-                  <Box
-                    sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}
-                  >
-                    <Typography variant="caption" color="text.secondary">
-                      {t('rules.page.appRouting.advanced.gamesGroupLabel')}
-                    </Typography>
-                    <Select
-                      size="small"
-                      value={routingState.settings.gamesGroup || ''}
-                      displayEmpty
-                      onChange={(e) => {
-                        const val = e.target.value
-                        updateAndPersist((prev) => ({
-                          ...prev,
-                          settings: { ...prev.settings, gamesGroup: val },
-                        }))
-                      }}
-                      sx={{ minWidth: 155 }}
-                    >
-                      <MenuItem value="">
-                        {t('rules.page.appRouting.advanced.autoGroup', {
-                          group: topology.gamesGroup,
-                        })}
-                      </MenuItem>
-                      {topology.selectableGroups.map((g) => (
-                        <MenuItem key={g} value={g}>
-                          {g}
-                        </MenuItem>
-                      ))}
-                    </Select>
-                  </Box>
-
-                  {topology.detectedServices.length > 0 && (
-                    <Box
-                      sx={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 0.5,
-                        flexWrap: 'wrap',
-                      }}
-                    >
-                      <Typography variant="caption" color="text.secondary">
-                        {t(
-                          'rules.page.appRouting.advanced.independentServices',
-                        )}
-                      </Typography>
-                      {topology.selectableGroups
-                        .filter(
-                          (g) =>
-                            g !==
-                              (routingState.settings.mainGroup ||
-                                topology.mainGroup) &&
-                            g !==
-                              (routingState.settings.gamesGroup ||
-                                topology.gamesGroup),
-                        )
-                        .map((svc) => {
+                  {restMode === 'all_direct' &&
+                    !isIgnored &&
+                    topology.ruleGroups.length > 0 && (
+                      <Box
+                        sx={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 0.5,
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <Typography variant="caption" color="text.secondary">
+                          {t(
+                            'rules.page.appRouting.advanced.independentServices',
+                          )}
+                        </Typography>
+                        {topology.ruleGroups.map((svc) => {
                           const activeList = routingState.settings
                             .keepServicesCustom
                             ? routingState.settings.keepServices
@@ -1480,95 +2316,98 @@ export const AppRoutingDialog = ({
                             />
                           )
                         })}
-                    </Box>
-                  )}
+                      </Box>
+                    )}
                 </Box>
               )}
 
-              <Box
-                sx={{
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  alignItems: 'center',
-                  gap: 0.75,
-                }}
-              >
-                <Typography variant="caption" color="text.secondary">
-                  {t('rules.page.appRouting.advanced.customGameFolders')}
-                </Typography>
-                {(routingState.settings.customGameFolders ?? []).map(
-                  (folder) => (
-                    <Chip
-                      key={folder}
-                      size="small"
-                      label={folder}
-                      onDelete={() => {
-                        updateAndPersist((prev) => ({
-                          ...prev,
-                          settings: {
-                            ...prev.settings,
-                            customGameFolders: (
-                              prev.settings.customGameFolders ?? []
-                            ).filter((f) => f !== folder),
-                          },
-                        }))
-                      }}
-                    />
-                  ),
-                )}
-                <TextField
-                  size="small"
-                  value={customFolderInput}
-                  onChange={(e) => setCustomFolderInput(e.target.value)}
-                  placeholder={t(
-                    'rules.page.appRouting.advanced.customFolderPlaceholder',
-                  )}
-                  sx={{ width: 220 }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      const val = customFolderInput.trim()
-                      if (val) {
-                        updateAndPersist((prev) => ({
-                          ...prev,
-                          settings: {
-                            ...prev.settings,
-                            customGameFolders: Array.from(
-                              new Set([
-                                ...(prev.settings.customGameFolders ?? []),
-                                val,
-                              ]),
-                            ),
-                          },
-                        }))
-                        setCustomFolderInput('')
-                      }
-                    }
-                  }}
-                />
-                <Button
-                  size="small"
-                  variant="outlined"
-                  onClick={() => {
-                    const val = customFolderInput.trim()
-                    if (!val) return
-                    updateAndPersist((prev) => ({
-                      ...prev,
-                      settings: {
-                        ...prev.settings,
-                        customGameFolders: Array.from(
-                          new Set([
-                            ...(prev.settings.customGameFolders ?? []),
-                            val,
-                          ]),
-                        ),
-                      },
-                    }))
-                    setCustomFolderInput('')
+              {(gamesBypassActive ||
+                (routingState.settings.customGameFolders?.length ?? 0) > 0) && (
+                <Box
+                  sx={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    gap: 0.75,
                   }}
                 >
-                  {t('rules.page.appRouting.advanced.addFolderBtn')}
-                </Button>
-              </Box>
+                  <Typography variant="caption" color="text.secondary">
+                    {t('rules.page.appRouting.advanced.customGameFolders')}
+                  </Typography>
+                  {(routingState.settings.customGameFolders ?? []).map(
+                    (folder) => (
+                      <Chip
+                        key={folder}
+                        size="small"
+                        label={folder}
+                        onDelete={() => {
+                          updateAndPersist((prev) => ({
+                            ...prev,
+                            settings: {
+                              ...prev.settings,
+                              customGameFolders: (
+                                prev.settings.customGameFolders ?? []
+                              ).filter((f) => f !== folder),
+                            },
+                          }))
+                        }}
+                      />
+                    ),
+                  )}
+                  <TextField
+                    size="small"
+                    value={customFolderInput}
+                    onChange={(e) => setCustomFolderInput(e.target.value)}
+                    placeholder={t(
+                      'rules.page.appRouting.advanced.customFolderPlaceholder',
+                    )}
+                    sx={{ width: 220 }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        const val = customFolderInput.trim()
+                        if (val) {
+                          updateAndPersist((prev) => ({
+                            ...prev,
+                            settings: {
+                              ...prev.settings,
+                              customGameFolders: Array.from(
+                                new Set([
+                                  ...(prev.settings.customGameFolders ?? []),
+                                  val,
+                                ]),
+                              ),
+                            },
+                          }))
+                          setCustomFolderInput('')
+                        }
+                      }
+                    }}
+                  />
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    onClick={() => {
+                      const val = customFolderInput.trim()
+                      if (!val) return
+                      updateAndPersist((prev) => ({
+                        ...prev,
+                        settings: {
+                          ...prev.settings,
+                          customGameFolders: Array.from(
+                            new Set([
+                              ...(prev.settings.customGameFolders ?? []),
+                              val,
+                            ]),
+                          ),
+                        },
+                      }))
+                      setCustomFolderInput('')
+                    }}
+                  >
+                    {t('rules.page.appRouting.advanced.addFolderBtn')}
+                  </Button>
+                </Box>
+              )}
             </Box>
           </Collapse>
         </Box>
@@ -1606,7 +2445,8 @@ export const AppRoutingDialog = ({
             <Box
               sx={{
                 flexShrink: 0,
-                p: 1.25,
+                px: 1.5,
+                py: 1.25,
                 borderBottom:
                   '1px solid var(--card-divider-color, var(--divider-color))',
               }}
@@ -1725,10 +2565,10 @@ export const AppRoutingDialog = ({
                 flex: 1,
                 minHeight: 0,
                 overflowY: 'auto',
-                p: 1,
+                p: 1.25,
                 display: 'flex',
                 flexDirection: 'column',
-                gap: 1,
+                gap: 0.85,
               }}
             >
               {visibleCards.length === 0 ? (
@@ -1759,8 +2599,9 @@ export const AppRoutingDialog = ({
                         alignItems: 'center',
                         justifyContent: 'space-between',
                         gap: 1.25,
-                        p: 1.25,
-                        borderRadius: '8px',
+                        px: 1.25,
+                        py: 1,
+                        borderRadius: '10px',
                         bgcolor: card.added
                           ? alpha(theme.palette.primary.main, 0.14)
                           : 'var(--card-background-color, background.paper)',
@@ -1884,14 +2725,15 @@ export const AppRoutingDialog = ({
             <Box
               sx={{
                 flexShrink: 0,
-                p: 1.25,
+                px: 1.5,
+                py: 1.25,
                 borderBottom:
                   '1px solid var(--card-divider-color, var(--divider-color))',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 flexWrap: 'wrap',
-                gap: 1,
+                gap: 0.75,
               }}
             >
               <Typography variant="subtitle2">
@@ -1899,7 +2741,29 @@ export const AppRoutingDialog = ({
                   count: routingState.prependBlocks.length,
                 })}
               </Typography>
-              <Stack direction="row" spacing={0.75}>
+              <Stack
+                direction="row"
+                spacing={0.65}
+                sx={{ alignItems: 'center' }}
+              >
+                {routingState.prependBlocks.length > 0 && !showYamlPreview && (
+                  <Button
+                    size="small"
+                    variant={selectMode ? 'contained' : 'outlined'}
+                    color={selectMode ? 'primary' : 'inherit'}
+                    startIcon={<CheckBoxOutlined />}
+                    onClick={() => {
+                      setSelectMode((prev) => {
+                        if (prev) setSelectedBlockIds([])
+                        return !prev
+                      })
+                    }}
+                  >
+                    {selectMode
+                      ? t('rules.page.appRouting.bulk.doneBtn')
+                      : t('rules.page.appRouting.bulk.selectBtn')}
+                  </Button>
+                )}
                 <Button
                   size="small"
                   variant="outlined"
@@ -1928,12 +2792,117 @@ export const AppRoutingDialog = ({
               </Stack>
             </Box>
 
+            <Collapse
+              in={
+                selectMode &&
+                !showYamlPreview &&
+                routingState.prependBlocks.length > 0
+              }
+              sx={{ flexShrink: 0 }}
+            >
+              <Box
+                sx={(theme) => ({
+                  px: 1.5,
+                  py: 0.75,
+                  borderBottom:
+                    '1px solid var(--card-divider-color, var(--divider-color))',
+                  bgcolor: alpha(theme.palette.primary.main, 0.1),
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: 0.75,
+                })}
+              >
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                  <Checkbox
+                    size="small"
+                    checked={
+                      routingState.prependBlocks.length > 0 &&
+                      activeSelectedIds.length ===
+                        routingState.prependBlocks.length
+                    }
+                    indeterminate={
+                      activeSelectedIds.length > 0 &&
+                      activeSelectedIds.length <
+                        routingState.prependBlocks.length
+                    }
+                    onChange={(e) => {
+                      if (e.target.checked) {
+                        setSelectedBlockIds(
+                          routingState.prependBlocks.map((b) => b.id),
+                        )
+                      } else {
+                        setSelectedBlockIds([])
+                      }
+                    }}
+                    sx={{ p: 0.25 }}
+                  />
+                  <Typography variant="caption" sx={{ fontWeight: 600 }}>
+                    {t('rules.page.appRouting.bulk.selectedCount', {
+                      count: activeSelectedIds.length,
+                    })}
+                  </Typography>
+                </Box>
+
+                <Stack
+                  direction="row"
+                  spacing={0.5}
+                  sx={{ alignItems: 'center' }}
+                >
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    disabled={activeSelectedIds.length === 0}
+                    startIcon={<SwapHorizRounded />}
+                    onClick={(e) =>
+                      setMoveMenuState({
+                        anchor: e.currentTarget,
+                        blockIds: activeSelectedIds,
+                      })
+                    }
+                  >
+                    {t('rules.page.appRouting.bulk.moveTo')}
+                  </Button>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    disabled={activeSelectedIds.length === 0}
+                    startIcon={
+                      allSelectedPaused ? (
+                        <PlayArrowRounded />
+                      ) : (
+                        <PauseRounded />
+                      )
+                    }
+                    onClick={() =>
+                      handleBulkSetPaused(activeSelectedIds, !allSelectedPaused)
+                    }
+                  >
+                    {allSelectedPaused
+                      ? t('rules.page.appRouting.bulk.resume')
+                      : t('rules.page.appRouting.bulk.pause')}
+                  </Button>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    color="error"
+                    disabled={activeSelectedIds.length === 0}
+                    startIcon={<DeleteOutlineRounded />}
+                    onClick={() => handleBulkDeleteBlocks(activeSelectedIds)}
+                  >
+                    {t('rules.page.appRouting.bulk.delete')}
+                  </Button>
+                </Stack>
+              </Box>
+            </Collapse>
+
             <Collapse in={showCustomForm} sx={{ flexShrink: 0 }}>
               <Box
                 sx={{
                   p: 1.25,
-                  borderBottom: '1px solid',
-                  borderColor: 'divider',
+                  borderBottom:
+                    '1px solid var(--card-divider-color, var(--divider-color))',
                   bgcolor: 'action.hover',
                   display: 'flex',
                   flexDirection: 'column',
@@ -1979,10 +2948,20 @@ export const AppRoutingDialog = ({
                   />
                   <Select
                     size="small"
+                    displayEmpty
                     value={safeCustomRuleTarget}
                     onChange={(e) => setCustomRuleTarget(e.target.value)}
-                    sx={{ minWidth: 140 }}
+                    renderValue={(val) =>
+                      val ? val : `↳ ${globalTargetLabel}`
+                    }
+                    sx={{ minWidth: 150 }}
                   >
+                    <MenuItem value="">
+                      {t('rules.page.appRouting.inheritOption', {
+                        target: globalTargetLabel,
+                      })}
+                    </MenuItem>
+                    <Divider sx={{ my: 0.5 }} />
                     {targetOptions.map((opt) => (
                       <MenuItem key={opt} value={opt}>
                         {opt}
@@ -2005,8 +2984,8 @@ export const AppRoutingDialog = ({
                 sx={{
                   flexShrink: 0,
                   p: 1,
-                  borderBottom: '1px solid',
-                  borderColor: 'divider',
+                  borderBottom:
+                    '1px solid var(--card-divider-color, var(--divider-color))',
                 }}
               >
                 {diagnostics.map((issue) => (
@@ -2045,10 +3024,10 @@ export const AppRoutingDialog = ({
                 flex: 1,
                 minHeight: 0,
                 overflowY: 'auto',
-                p: 1,
+                p: 1.25,
                 display: 'flex',
                 flexDirection: 'column',
-                gap: 1,
+                gap: 0.85,
               }}
             >
               {showYamlPreview ? (
@@ -2057,7 +3036,7 @@ export const AppRoutingDialog = ({
                   sx={{
                     m: 0,
                     p: 1.25,
-                    borderRadius: '8px',
+                    borderRadius: '10px',
                     bgcolor: 'var(--card-background-color, background.paper)',
                     fontFamily: 'monospace',
                     fontSize: '12px',
@@ -2067,189 +3046,289 @@ export const AppRoutingDialog = ({
                 >
                   {previewYaml}
                 </Box>
-              ) : routingState.prependBlocks.length === 0 ? (
-                <Box sx={{ p: 3, textAlign: 'center' }}>
-                  <Typography
-                    variant="body2"
-                    color="text.secondary"
-                    sx={{ mb: 1 }}
-                  >
-                    {t('rules.page.appRouting.emptyList')}
-                  </Typography>
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    startIcon={<SportsEsportsRounded />}
-                    onClick={handleApplyStarterPreset}
-                  >
-                    {t('rules.page.appRouting.addStarterPackButton')}
-                  </Button>
-                </Box>
               ) : (
-                routingState.prependBlocks.map((block) => {
-                  const expanded = Boolean(expandedBlockIds[block.id])
-                  const media = resolveBlockMedia(
-                    block.sourceId,
-                    block.name,
-                    block.rules.map((r) => r.value),
-                  )
-                  return (
+                <>
+                  {isIgnored && (
                     <Box
-                      key={block.id}
-                      sx={{
-                        bgcolor:
-                          'var(--card-background-color, background.paper)',
-                        borderRadius: '8px',
-                        overflow: 'hidden',
+                      sx={(theme) => ({
+                        px: 1.35,
+                        py: 0.9,
+                        borderRadius: '10px',
+                        bgcolor: alpha(theme.palette.text.primary, 0.06),
                         flexShrink: 0,
+                      })}
+                    >
+                      <Typography variant="caption" color="text.secondary">
+                        {t('rules.page.appRouting.ignoredBanner')}
+                      </Typography>
+                    </Box>
+                  )}
+
+                  {routingState.prependBlocks.length === 0 ? (
+                    <Box sx={{ p: 3, textAlign: 'center' }}>
+                      <Typography
+                        variant="body2"
+                        color="text.secondary"
+                        sx={{ mb: 1.25 }}
+                      >
+                        {t('rules.page.appRouting.emptyList')}
+                      </Typography>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        startIcon={<SportsEsportsRounded />}
+                        onClick={handleApplyStarterPreset}
+                      >
+                        {t('rules.page.appRouting.addStarterPackButton')}
+                      </Button>
+                    </Box>
+                  ) : (
+                    <Box
+                      sx={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: showGroupedSections ? 1.15 : 0.85,
+                        opacity: isIgnored ? 0.48 : 1,
                       }}
                     >
-                      <Box
-                        sx={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: 1,
-                          p: 1,
-                        }}
-                      >
-                        <Box
-                          onClick={() =>
-                            setExpandedBlockIds((prev) => ({
-                              ...prev,
-                              [block.id]: !prev[block.id],
-                            }))
-                          }
-                          sx={{
-                            minWidth: 0,
-                            flex: 1,
-                            cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 1,
-                          }}
-                        >
-                          {expanded ? (
-                            <ExpandLessRounded fontSize="small" />
-                          ) : (
-                            <ExpandMoreRounded fontSize="small" />
-                          )}
-                          <AppAvatar
-                            name={block.name}
-                            category={block.category}
-                            localDataUrl={lookupLocalIconForBlock(block)}
-                            media={media}
-                            isFolder={block.sourceId.startsWith('folder_')}
-                            size={30}
-                          />
-                          <Box sx={{ minWidth: 0 }}>
-                            <Typography variant="subtitle2" noWrap>
-                              {block.name}
-                            </Typography>
-                            <Typography
-                              variant="caption"
-                              color="text.secondary"
-                            >
-                              {t('rules.page.appRouting.rulesCount', {
-                                count: block.rules.length,
-                              })}
-                            </Typography>
-                          </Box>
-                        </Box>
+                      {showGroupedSections
+                        ? routeSections.map((section) => {
+                            const sectionCollapsed = Boolean(
+                              collapsedSections[section.key],
+                            )
+                            const sectionBlockIds = section.blocks.map(
+                              (b) => b.id,
+                            )
+                            const canToggleBypass =
+                              !isIgnored &&
+                              restMode !== 'all_direct' &&
+                              bypassableGroupSet.has(section.effectiveTarget)
+                            const isSectionBypassed =
+                              restMode === 'groups_direct' &&
+                              restDirectGroups.includes(section.effectiveTarget)
 
-                        <Stack
-                          direction="row"
-                          spacing={0.5}
-                          sx={{ alignItems: 'center' }}
-                        >
-                          <Select
-                            size="small"
-                            value={block.target}
-                            onChange={(e) =>
-                              handleChangeBlockTarget(block.id, e.target.value)
-                            }
-                            sx={{
-                              minWidth: 115,
-                              height: 30,
-                              fontSize: '0.8rem',
-                            }}
-                          >
-                            {targetOptions.map((opt) => (
-                              <MenuItem key={opt} value={opt}>
-                                {opt}
-                              </MenuItem>
-                            ))}
-                          </Select>
-                          <IconButton
-                            size="small"
-                            color="error"
-                            onClick={() => handleDeleteBlock(block.id)}
-                          >
-                            <DeleteOutlineRounded fontSize="small" />
-                          </IconButton>
-                        </Stack>
-                      </Box>
-
-                      <Collapse in={expanded}>
-                        <Box
-                          sx={{
-                            mx: 1,
-                            mb: 1,
-                            p: 1,
-                            borderRadius: '6px',
-                            bgcolor:
-                              'var(--inset-background-color, action.hover)',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            gap: 0.5,
-                          }}
-                        >
-                          {block.rules.map((rule) => (
-                            <Box
-                              key={rule.id}
-                              sx={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                gap: 1,
-                              }}
-                            >
+                            return (
                               <Box
+                                key={section.key}
                                 sx={{
                                   display: 'flex',
-                                  alignItems: 'center',
+                                  flexDirection: 'column',
                                   gap: 0.75,
-                                  minWidth: 0,
                                 }}
                               >
-                                <Chip
-                                  label={getRoleLabel(rule.role)}
-                                  size="small"
-                                  variant="outlined"
-                                />
-                                <Typography
-                                  variant="caption"
-                                  sx={{ fontFamily: 'monospace' }}
-                                  noWrap
+                                <Box
+                                  sx={(theme) => ({
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    gap: 0.75,
+                                    px: 1,
+                                    py: 0.55,
+                                    borderRadius: '9px',
+                                    bgcolor: alpha(
+                                      theme.palette.text.primary,
+                                      0.045,
+                                    ),
+                                  })}
                                 >
-                                  {formatRuleLine(rule)}
-                                </Typography>
+                                  <Box
+                                    onClick={() =>
+                                      setCollapsedSections((prev) => ({
+                                        ...prev,
+                                        [section.key]: !prev[section.key],
+                                      }))
+                                    }
+                                    sx={{
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      gap: 0.5,
+                                      minWidth: 0,
+                                      flex: 1,
+                                      cursor: 'pointer',
+                                      userSelect: 'none',
+                                    }}
+                                  >
+                                    {sectionCollapsed ? (
+                                      <ChevronRightRounded
+                                        sx={{
+                                          fontSize: 18,
+                                          color: 'text.secondary',
+                                        }}
+                                      />
+                                    ) : (
+                                      <ExpandMoreRounded
+                                        sx={{
+                                          fontSize: 18,
+                                          color: 'text.secondary',
+                                        }}
+                                      />
+                                    )}
+                                    <Typography
+                                      variant="caption"
+                                      noWrap
+                                      sx={{
+                                        fontWeight: 700,
+                                        color: 'text.primary',
+                                        fontSize: '0.78rem',
+                                      }}
+                                    >
+                                      {section.effectiveTarget}
+                                    </Typography>
+                                    <Box
+                                      component="span"
+                                      sx={(theme) => ({
+                                        px: 0.65,
+                                        py: 0.05,
+                                        borderRadius: '999px',
+                                        fontSize: '0.7rem',
+                                        fontWeight: 600,
+                                        bgcolor: alpha(
+                                          theme.palette.text.primary,
+                                          0.08,
+                                        ),
+                                        color: 'text.secondary',
+                                      })}
+                                    >
+                                      {section.blocks.length}
+                                    </Box>
+                                    {section.allPaused && (
+                                      <Typography
+                                        variant="caption"
+                                        color="text.secondary"
+                                        sx={{ fontSize: '0.7rem', ml: 0.25 }}
+                                      >
+                                        ·{' '}
+                                        {t('rules.page.appRouting.pausedBadge')}
+                                      </Typography>
+                                    )}
+                                  </Box>
+
+                                  <Stack
+                                    direction="row"
+                                    spacing={0.4}
+                                    sx={{ alignItems: 'center', flexShrink: 0 }}
+                                  >
+                                    {canToggleBypass && (
+                                      <Tooltip
+                                        title={t(
+                                          'rules.page.appRouting.bulk.sectionBypassRestTooltip',
+                                        )}
+                                      >
+                                        <Chip
+                                          size="small"
+                                          clickable
+                                          label={t(
+                                            'rules.page.appRouting.bulk.sectionBypassRest',
+                                          )}
+                                          color={
+                                            isSectionBypassed
+                                              ? 'primary'
+                                              : 'default'
+                                          }
+                                          variant={
+                                            isSectionBypassed
+                                              ? 'filled'
+                                              : 'outlined'
+                                          }
+                                          onClick={() =>
+                                            handleToggleRestDirectGroup(
+                                              section.effectiveTarget,
+                                            )
+                                          }
+                                          sx={{
+                                            height: 22,
+                                            fontSize: '0.7rem',
+                                            fontWeight: 600,
+                                          }}
+                                        />
+                                      </Tooltip>
+                                    )}
+                                    <Tooltip
+                                      title={t(
+                                        'rules.page.appRouting.bulk.sectionMoveTooltip',
+                                      )}
+                                    >
+                                      <IconButton
+                                        size="small"
+                                        onClick={(e) =>
+                                          setMoveMenuState({
+                                            anchor: e.currentTarget,
+                                            blockIds: sectionBlockIds,
+                                          })
+                                        }
+                                        sx={{
+                                          p: 0.35,
+                                          color: 'text.secondary',
+                                          '&:hover': { color: 'text.primary' },
+                                        }}
+                                      >
+                                        <SwapHorizRounded
+                                          sx={{ fontSize: 17 }}
+                                        />
+                                      </IconButton>
+                                    </Tooltip>
+                                    <Tooltip
+                                      title={
+                                        section.allPaused
+                                          ? t(
+                                              'rules.page.appRouting.bulk.sectionResumeTooltip',
+                                            )
+                                          : t(
+                                              'rules.page.appRouting.bulk.sectionPauseTooltip',
+                                            )
+                                      }
+                                    >
+                                      <IconButton
+                                        size="small"
+                                        color={
+                                          section.allPaused
+                                            ? 'primary'
+                                            : 'default'
+                                        }
+                                        onClick={() =>
+                                          handleBulkSetPaused(
+                                            sectionBlockIds,
+                                            !section.allPaused,
+                                          )
+                                        }
+                                        sx={{
+                                          p: 0.35,
+                                          color: section.allPaused
+                                            ? 'primary.main'
+                                            : 'text.secondary',
+                                          '&:hover': { color: 'primary.main' },
+                                        }}
+                                      >
+                                        {section.allPaused ? (
+                                          <PlayArrowRounded
+                                            sx={{ fontSize: 17 }}
+                                          />
+                                        ) : (
+                                          <PauseRounded sx={{ fontSize: 17 }} />
+                                        )}
+                                      </IconButton>
+                                    </Tooltip>
+                                  </Stack>
+                                </Box>
+
+                                <Collapse in={!sectionCollapsed}>
+                                  <Box
+                                    sx={{
+                                      display: 'flex',
+                                      flexDirection: 'column',
+                                      gap: 0.75,
+                                    }}
+                                  >
+                                    {section.blocks.map(renderBlockCard)}
+                                  </Box>
+                                </Collapse>
                               </Box>
-                              <IconButton
-                                size="small"
-                                onClick={() =>
-                                  handleDeleteRule(block.id, rule.id)
-                                }
-                              >
-                                <DeleteOutlineRounded fontSize="inherit" />
-                              </IconButton>
-                            </Box>
-                          ))}
-                        </Box>
-                      </Collapse>
+                            )
+                          })
+                        : routingState.prependBlocks.map(renderBlockCard)}
                     </Box>
-                  )
-                })
+                  )}
+                </>
               )}
             </Box>
           </Box>
@@ -2272,17 +3351,21 @@ export const AppRoutingDialog = ({
       >
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           <Typography variant="caption" color="text.secondary">
-            {activeLivePreview
-              ? t('rules.page.appRouting.footerSummary', {
-                  user: activeLivePreview.userRuleCount,
-                  system: activeLivePreview.systemRuleCount,
-                  total: activeLivePreview.totalRuleCount,
+            {isIgnored
+              ? t('rules.page.appRouting.footerSummaryIgnored', {
+                  total: activeLivePreview?.totalRuleCount ?? 0,
                 })
-              : t('rules.page.appRouting.footerSummary', {
-                  user: effectiveBundle.userRuleCount,
-                  system: effectiveBundle.systemRuleCount,
-                  total: effectiveBundle.totalRuleCount,
-                })}
+              : activeLivePreview
+                ? t('rules.page.appRouting.footerSummary', {
+                    user: activeLivePreview.userRuleCount,
+                    system: activeLivePreview.systemRuleCount,
+                    total: activeLivePreview.totalRuleCount,
+                  })
+                : t('rules.page.appRouting.footerSummary', {
+                    user: effectiveBundle.userRuleCount,
+                    system: effectiveBundle.systemRuleCount,
+                    total: effectiveBundle.totalRuleCount,
+                  })}
           </Typography>
           {(routingState.enabled ||
             routingState.appliedPrependLines.length > 0 ||
@@ -2315,6 +3398,176 @@ export const AppRoutingDialog = ({
           </Button>
         </Stack>
       </DialogActions>
+
+      {/* Multi-select rest-mode menu */}
+      <Menu
+        anchorEl={restMenuAnchor}
+        open={Boolean(restMenuAnchor)}
+        onClose={() => setRestMenuAnchor(null)}
+        slotProps={{
+          paper: {
+            sx: { minWidth: 295, maxWidth: 380 },
+          },
+        }}
+      >
+        <MenuItem
+          selected={restMode === 'profile'}
+          onClick={() => handleSetRestMode('profile')}
+          sx={{ py: 0.9, gap: 1.25 }}
+        >
+          <Box sx={{ width: 18, display: 'flex', justifyContent: 'center' }}>
+            {restMode === 'profile' && (
+              <CheckRounded fontSize="small" color="primary" />
+            )}
+          </Box>
+          <Box sx={{ minWidth: 0 }}>
+            <Typography variant="body2" sx={{ fontWeight: 600 }}>
+              {t('rules.page.appRouting.restMenu.profileTitle')}
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              {t('rules.page.appRouting.restMenu.profileHint')}
+            </Typography>
+          </Box>
+        </MenuItem>
+
+        {listAction === 'proxy' && (
+          <MenuItem
+            selected={restMode === 'all_direct'}
+            onClick={() => handleSetRestMode('all_direct')}
+            sx={{ py: 0.9, gap: 1.25 }}
+          >
+            <Box sx={{ width: 18, display: 'flex', justifyContent: 'center' }}>
+              {restMode === 'all_direct' && (
+                <CheckRounded fontSize="small" color="primary" />
+              )}
+            </Box>
+            <Box sx={{ minWidth: 0 }}>
+              <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                {t('rules.page.appRouting.restMenu.allDirectTitle')}
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                {t('rules.page.appRouting.restMenu.allDirectHint')}
+              </Typography>
+            </Box>
+          </MenuItem>
+        )}
+
+        <Divider sx={{ my: 0.6 }} />
+
+        <Typography
+          variant="caption"
+          color="text.secondary"
+          sx={{
+            display: 'block',
+            px: 2,
+            pt: 0.35,
+            pb: 0.6,
+            fontWeight: 600,
+            fontSize: '0.72rem',
+          }}
+        >
+          {t('rules.page.appRouting.restMenu.groupsHeader')}
+        </Typography>
+
+        {menuGroupOptions.map((grp) => {
+          const checked =
+            restMode === 'groups_direct' && restDirectGroups.includes(grp)
+          const isGamesOption =
+            grp === GAMES_SYNTHETIC_GROUP ||
+            (hasDedicatedGamesGroup && grp === effectiveGamesGroup)
+          const isCurrentlyDirect = liveDirectGroupSet.has(grp)
+
+          return (
+            <MenuItem
+              key={grp}
+              onClick={() => handleToggleRestDirectGroup(grp)}
+              sx={{ py: 0.65, px: 1.5, gap: 1 }}
+            >
+              <Checkbox
+                size="small"
+                checked={checked}
+                sx={{ p: 0.25 }}
+                tabIndex={-1}
+              />
+              <Box
+                sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 1,
+                  flex: 1,
+                  minWidth: 0,
+                }}
+              >
+                <Typography
+                  variant="body2"
+                  noWrap
+                  sx={{ fontWeight: checked ? 600 : 500 }}
+                >
+                  {formatRestGroupLabel(grp)}
+                </Typography>
+                <Stack direction="row" spacing={0.5} sx={{ flexShrink: 0 }}>
+                  {isGamesOption && (
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                      sx={{ fontSize: '0.7rem' }}
+                    >
+                      {t('rules.page.appRouting.restMenu.autoDetectGamesHint')}
+                    </Typography>
+                  )}
+                  {isCurrentlyDirect && (
+                    <Box
+                      component="span"
+                      sx={(theme) => ({
+                        px: 0.65,
+                        py: 0.1,
+                        borderRadius: '6px',
+                        fontSize: '0.68rem',
+                        bgcolor: alpha(theme.palette.text.primary, 0.08),
+                        color: 'text.secondary',
+                      })}
+                    >
+                      {t('rules.page.appRouting.restMenu.currentlyDirect')}
+                    </Box>
+                  )}
+                </Stack>
+              </Box>
+            </MenuItem>
+          )
+        })}
+      </Menu>
+
+      {/* Bulk / Section Move Target Menu */}
+      <Menu
+        anchorEl={moveMenuState?.anchor ?? null}
+        open={Boolean(moveMenuState)}
+        onClose={() => setMoveMenuState(null)}
+        slotProps={{
+          paper: { sx: { minWidth: 210 } },
+        }}
+      >
+        <MenuItem
+          onClick={() =>
+            moveMenuState && handleBulkMoveBlocks(moveMenuState.blockIds, '')
+          }
+        >
+          {t('rules.page.appRouting.inheritOption', {
+            target: globalTargetLabel,
+          })}
+        </MenuItem>
+        <Divider sx={{ my: 0.5 }} />
+        {targetOptions.map((opt) => (
+          <MenuItem
+            key={opt}
+            onClick={() =>
+              moveMenuState && handleBulkMoveBlocks(moveMenuState.blockIds, opt)
+            }
+          >
+            {opt}
+          </MenuItem>
+        ))}
+      </Menu>
     </>
   )
 
@@ -2376,7 +3629,14 @@ export const AppRoutingDialog = ({
         open={scannerOpen}
         onClose={() => setScannerOpen(false)}
         targetOptions={targetOptions}
-        defaultTarget={safeDefaultTarget}
+        defaultTarget={resolveNewCardTarget({
+          cardCategory: 'game',
+          settings: effectiveSettingsView,
+          gamesGroup: effectiveGamesGroup,
+          hasDedicatedGamesGroup,
+          fallbackProxyGroup: effectiveMainGroup,
+        })}
+        globalTargetLabel={globalTargetLabel}
         onAddBlock={(block) => {
           updateAndPersist((prev) => ({
             ...prev,
@@ -2385,7 +3645,7 @@ export const AppRoutingDialog = ({
           showNotice.success(
             t('rules.page.appRouting.notices.folderBlockAdded', {
               name: block.name,
-              target: block.target,
+              target: block.target || globalTargetLabel,
             }),
           )
         }}

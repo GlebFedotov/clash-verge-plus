@@ -15,6 +15,7 @@ use clash_verge_config_render::{ChainType, SeqMap};
 use super::chain::load_chain_item;
 
 const LEGACY_MODE_GROUPS: &[&str] = &["🔀 Режим общего VPN", "🎮 Режим игр"];
+pub const GAMES_SYNTHETIC_GROUP: &str = "__games__";
 
 const WLS_GAMES_PROVIDER: &str = "wls-games-direct";
 const WLS_TORRENTS_PROVIDER: &str = "wls-torrents";
@@ -268,13 +269,17 @@ pub struct ProfileRoutingTopology {
     pub profile_uid: String,
     pub profile_name: String,
     pub main_group: String,
+    pub profile_match_target: String,
     pub games_group: String,
     pub has_dedicated_games_group: bool,
     pub detected_services: Vec<String>,
+    pub rule_groups: Vec<String>,
     pub selectable_groups: Vec<String>,
     pub has_private_ips_provider: bool,
     pub live_main_node: Option<String>,
     pub live_games_node: Option<String>,
+    pub live_group_nodes: HashMap<String, String>,
+    pub live_direct_groups: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, specta::Type)]
@@ -388,6 +393,24 @@ fn is_builtin_policy(name: &str) -> bool {
 
 fn is_legacy_mode_group(name: &str) -> bool {
     LEGACY_MODE_GROUPS.contains(&name)
+}
+
+fn looks_like_games_group_name(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    lower.contains("игр") || lower.contains("game") || name.contains("🎮")
+}
+
+pub fn should_scan_game_dirs(state: &AppRoutingState, topo: Option<&ProfileRoutingTopology>) -> bool {
+    if state.settings.list_action == "ignore" || state.settings.rest_mode != "groups_direct" {
+        return false;
+    }
+    state.settings.rest_direct_groups.iter().any(|raw| {
+        let g = raw.trim();
+        g == GAMES_SYNTHETIC_GROUP
+            || looks_like_games_group_name(g)
+            || (!state.settings.games_group.trim().is_empty() && g == state.settings.games_group.trim())
+            || topo.is_some_and(|t| t.has_dedicated_games_group && t.games_group == g)
+    })
 }
 
 fn is_known_game_ruleset(val_lower: &str) -> bool {
@@ -607,17 +630,26 @@ pub fn resolve_topology(config: &Mapping, settings: &AppRoutingSettings) -> Prof
     let has_dedicated_games_group =
         games_group != main_group && !is_builtin_policy(&games_group) && all_groups.contains(&games_group);
 
+    let profile_match_target = match_target
+        .as_deref()
+        .filter(|t| !t.is_empty() && !is_legacy_mode_group(t))
+        .map_or_else(|| main_group.clone(), str::to_owned);
+
     let mut detected_services = Vec::new();
+    let mut rule_groups = Vec::new();
     for grp in &selectable_groups {
-        if grp == &main_group || grp == &games_group {
-            continue;
-        }
         let unwrapped = resolve_alias(grp, &alias_map);
-        if is_builtin_policy(unwrapped) || unwrapped == main_group || unwrapped == games_group {
+        if is_builtin_policy(unwrapped) {
             continue;
         }
-        // Only treat groups actually referenced by subscription rules as independent service selectors.
-        if rule_used_groups.contains(grp) {
+        let is_main = grp == &main_group || unwrapped == main_group;
+        let is_games = has_dedicated_games_group && (grp == &games_group || unwrapped == games_group);
+
+        if !(profile_match_target == main_group && is_main) && (rule_used_groups.contains(grp) || is_games) {
+            rule_groups.push(grp.clone());
+        }
+
+        if !is_main && !is_games && rule_used_groups.contains(grp) {
             detected_services.push(grp.clone());
         }
     }
@@ -631,13 +663,17 @@ pub fn resolve_topology(config: &Mapping, settings: &AppRoutingSettings) -> Prof
         profile_uid: String::new(),
         profile_name: String::new(),
         main_group,
+        profile_match_target,
         games_group,
         has_dedicated_games_group,
         detected_services,
+        rule_groups,
         selectable_groups,
         has_private_ips_provider,
         live_main_node: None,
         live_games_node: None,
+        live_group_nodes: HashMap::new(),
+        live_direct_groups: Vec::new(),
     }
 }
 
@@ -783,16 +819,22 @@ fn folder_input_to_regex(raw: &str) -> Option<String> {
 fn resolve_user_block_target<'a>(
     block: &'a AppRoutingBlock,
     rule: &'a AppRoutingRule,
+    global_target: &'a str,
     topo: &'a ProfileRoutingTopology,
     all_targets: &HashSet<String>,
 ) -> &'a str {
-    let raw = if rule.target.trim().is_empty() {
-        block.target.trim()
-    } else {
+    if block.target.trim().is_empty() && rule.target.trim().is_empty() {
+        return global_target;
+    }
+    let raw = if block.target.trim().is_empty() {
+        ""
+    } else if !rule.target.trim().is_empty() {
         rule.target.trim()
+    } else {
+        block.target.trim()
     };
     if raw.is_empty() || is_legacy_mode_group(raw) {
-        return &topo.main_group;
+        return global_target;
     }
     if is_builtin_policy(raw) || all_targets.contains(raw) {
         return raw;
@@ -801,7 +843,7 @@ fn resolve_user_block_target<'a>(
     if lower == "proxy" {
         return &topo.main_group;
     }
-    if block.category == "game" || lower.contains("игр") || lower.contains("game") || raw.contains("🎮") {
+    if block.category == "game" || looks_like_games_group_name(raw) {
         return &topo.games_group;
     }
     &topo.main_group
@@ -823,6 +865,7 @@ fn inject_rule_providers(
     config: &mut Mapping,
     settings: &AppRoutingSettings,
     need_games_provider: bool,
+    need_torrents_provider: bool,
 ) -> (Option<String>, Option<String>) {
     let mut games_provider: Option<String> = None;
     let mut torrent_provider: Option<String> = None;
@@ -842,7 +885,7 @@ fn inject_rule_providers(
         }
     }
 
-    if !settings.use_online_games_provider {
+    if !settings.use_online_games_provider || (!need_games_provider && !need_torrents_provider) {
         return (games_provider, torrent_provider);
     }
 
@@ -869,7 +912,7 @@ fn inject_rule_providers(
         games_provider = Some(WLS_GAMES_PROVIDER.to_owned());
     }
 
-    if torrent_provider.is_none() {
+    if need_torrents_provider && torrent_provider.is_none() {
         let mut def = Mapping::new();
         def.insert(Value::from("type"), Value::from("http"));
         def.insert(Value::from("behavior"), Value::from("classical"));
@@ -955,6 +998,7 @@ fn filter_fallback_tokens(tokens: &[&'static str], explicit_exes: &HashSet<Strin
 /// Applies unified, leak-free App Routing in-place on an enhanced Clash mapping without injecting extra proxy groups.
 /// Also preserves manual `prepend` / `append` rules authored in native Edit Rules at Layer 1 / Layer 7.
 /// Returns `Some((user_rule_count, system_rule_count))` if active, or `None` if disabled.
+#[allow(clippy::cognitive_complexity)]
 pub fn apply_app_routing_to_mapping(
     config: &mut Mapping,
     state: &AppRoutingState,
@@ -962,7 +1006,7 @@ pub fn apply_app_routing_to_mapping(
     manual_prepend: &[String],
     manual_append: &[String],
 ) -> Option<(usize, usize)> {
-    if state.enabled != Some(true) {
+    if state.enabled != Some(true) || state.settings.list_action == "ignore" {
         return None;
     }
 
@@ -984,28 +1028,58 @@ pub fn apply_app_routing_to_mapping(
         topo.detected_services.iter().cloned().collect()
     };
 
-    // Determine games catch-all routing target:
-    // - "follow_group": route catch-all games to user's dedicated games selector (e.g. 🎮 Игры) so user switches it in Proxies;
-    //   if profile has no dedicated games selector, fall back to DIRECT.
-    // - "direct": always route catch-all games to DIRECT (overrides any VPN chosen in games selector).
-    // - "off": do not inject catch-all game rules; preserve subscription game rules untouched.
-    let games_catchall_target: Option<&str> = match state.settings.games_mode.as_str() {
-        "off" => None,
-        "direct" => Some("DIRECT"),
-        _ => {
-            if topo.has_dedicated_games_group {
-                Some(topo.games_group.as_str())
-            } else {
-                Some("DIRECT")
-            }
+    let global_target: &str = if state.settings.list_action == "direct" {
+        "DIRECT"
+    } else {
+        let dt = state.settings.default_target.trim();
+        let is_valid_non_direct = !dt.is_empty()
+            && !dt.eq_ignore_ascii_case("DIRECT")
+            && ((!dt.eq_ignore_ascii_case("PROXY") && all_targets.contains(dt)) || is_builtin_policy(dt));
+        if is_valid_non_direct {
+            dt
+        } else {
+            topo.main_group.as_str()
         }
     };
 
-    let general_is_whitelist = state.settings.general_mode == "whitelist";
-    let final_match_target: &str = if general_is_whitelist {
+    let rest_mode = state.settings.rest_mode.as_str();
+    let all_direct = rest_mode == "all_direct" && state.settings.list_action != "direct";
+
+    let mut direct_groups_set = HashSet::<String>::new();
+    let mut games_catchall_direct = false;
+
+    if rest_mode == "groups_direct" {
+        for raw_grp in &state.settings.rest_direct_groups {
+            let g = raw_grp.trim();
+            if g.is_empty() {
+                continue;
+            }
+            if g == GAMES_SYNTHETIC_GROUP {
+                games_catchall_direct = true;
+                if topo.has_dedicated_games_group {
+                    direct_groups_set.insert(topo.games_group.clone());
+                }
+            } else if all_targets.contains(g) {
+                direct_groups_set.insert(g.to_owned());
+                if (topo.has_dedicated_games_group && g == topo.games_group)
+                    || (!topo.has_dedicated_games_group && looks_like_games_group_name(g))
+                {
+                    games_catchall_direct = true;
+                }
+            } else if looks_like_games_group_name(g) {
+                games_catchall_direct = true;
+                if topo.has_dedicated_games_group {
+                    direct_groups_set.insert(topo.games_group.clone());
+                }
+            }
+        }
+    }
+
+    let games_catchall_target: Option<&str> = if games_catchall_direct { Some("DIRECT") } else { None };
+    let final_match_target: &str = if all_direct {
         "DIRECT"
     } else {
-        topo.main_group.as_str()
+        topo.profile_match_target.as_str()
     };
 
     // Strip any previously-managed flat lines left in profile's rules
@@ -1032,9 +1106,9 @@ pub fn apply_app_routing_to_mapping(
         .map(|s| s.to_ascii_lowercase())
         .collect();
 
-    // 1. Classify user blocks cleanly:
+    // 1. Classify active (non-paused) user blocks cleanly:
     // - Non-browser overrides (domains, IPs, games, apps, custom rules) -> Layer 1 (highest priority after LAN/Steam CDN)
-    // - Browser process rules (chrome.exe, msedge.exe, firefox.exe...) -> Layer 5 (below YouTube/AI/Discord service domains!)
+    // - Browser process rules (chrome.exe, msedge.exe, firefox.exe...) -> Layer 5 (below service domains!)
     let mut user_explicit_domain = Vec::<String>::new();
     let mut user_explicit_process = Vec::<String>::new();
     let mut user_browser_process = Vec::<String>::new();
@@ -1043,25 +1117,35 @@ pub fn apply_app_routing_to_mapping(
     let mut explicit_exes = HashSet::<String>::new();
     let mut explicit_path_values = HashSet::<String>::new();
     let mut explicit_domains = HashSet::<String>::new();
+    let mut has_active_game_or_launcher_block = false;
 
     for blk in &state.prepend_blocks {
+        if blk.paused {
+            continue;
+        }
+        if matches!(blk.category.as_str(), "game" | "launcher") {
+            has_active_game_or_launcher_block = true;
+        }
         for rule in &blk.rules {
             let rt = rule.rule_type.trim().to_ascii_uppercase();
             let val_lower = rule.value.trim().to_lowercase();
+            if val_lower.contains("steam") {
+                has_active_game_or_launcher_block = true;
+            }
             match rt.as_str() {
                 "PROCESS-NAME" => {
-                    explicit_exes.insert(val_lower.clone());
+                    explicit_exes.insert(val_lower);
                 }
                 "PROCESS-PATH-REGEX" | "PROCESS-PATH" => {
-                    explicit_path_values.insert(val_lower.clone());
+                    explicit_path_values.insert(val_lower);
                 }
                 "DOMAIN" | "DOMAIN-SUFFIX" | "DOMAIN-KEYWORD" => {
-                    explicit_domains.insert(val_lower.clone());
+                    explicit_domains.insert(val_lower);
                 }
                 _ => {}
             }
 
-            let resolved_target = resolve_user_block_target(blk, rule, &topo, &all_targets);
+            let resolved_target = resolve_user_block_target(blk, rule, global_target, &topo, &all_targets);
             let line = format_user_rule(rule, Some(resolved_target));
 
             if is_browser_process_rule(&rt, &rule.value) {
@@ -1075,8 +1159,11 @@ pub fn apply_app_routing_to_mapping(
     }
 
     for blk in &state.append_blocks {
+        if blk.paused {
+            continue;
+        }
         for rule in &blk.rules {
-            let resolved_target = resolve_user_block_target(blk, rule, &topo, &all_targets);
+            let resolved_target = resolve_user_block_target(blk, rule, global_target, &topo, &all_targets);
             user_append.push(format_user_rule(rule, Some(resolved_target)));
         }
     }
@@ -1101,6 +1188,9 @@ pub fn apply_app_routing_to_mapping(
     let mut sub_main_process = Vec::<String>::new();
     let mut sub_torrents = Vec::<String>::new();
     let mut sub_direct = Vec::<String>::new();
+
+    let games_should_direct_in_all_direct =
+        all_direct && (!topo.has_dedicated_games_group || !active_services.contains(&topo.games_group));
 
     if let Some(Value::Sequence(raw_rules)) = config.get("rules") {
         for val in raw_rules {
@@ -1133,30 +1223,41 @@ pub fn apply_app_routing_to_mapping(
                 sub_network_reject.push(trimmed.to_owned());
             } else if effective_target.starts_with("REJECT") {
                 sub_adblock.push(trimmed.to_owned());
-            } else if active_services.contains(effective_target) {
-                if is_proc {
-                    sub_service_process.push(trimmed.to_owned());
+            } else if effective_target.eq_ignore_ascii_case("DIRECT") {
+                if val_lower.contains("torrent") {
+                    sub_torrents.push(trimmed.to_owned());
                 } else {
-                    sub_service_domain.push(trimmed.to_owned());
+                    sub_direct.push(trimmed.to_owned());
                 }
             } else if topo.has_dedicated_games_group && effective_target == topo.games_group {
-                let dest = games_catchall_target.unwrap_or(parsed.target);
+                let should_direct = direct_groups_set.contains(effective_target) || games_should_direct_in_all_direct;
+                let dest = if should_direct { "DIRECT" } else { parsed.target };
                 let rewritten = rebuild_rule(&parsed.rule_type, parsed.value, dest, &parsed.modifiers);
                 if is_proc {
                     sub_games_process.push(rewritten);
                 } else {
                     sub_games_domain.push(rewritten);
                 }
-            } else if games_catchall_target.is_some()
+            } else if direct_groups_set.contains(effective_target) {
+                let rewritten = rebuild_rule(&parsed.rule_type, parsed.value, "DIRECT", &parsed.modifiers);
+                if is_proc {
+                    sub_service_process.push(rewritten);
+                } else {
+                    sub_service_domain.push(rewritten);
+                }
+            } else if (games_catchall_direct || games_should_direct_in_all_direct)
                 && effective_target == topo.main_group
                 && matches!(parsed.rule_type.as_str(), "RULE-SET" | "GEOSITE")
                 && is_known_game_ruleset(&val_lower)
             {
-                let dest = games_catchall_target.unwrap_or(parsed.target);
-                sub_games_domain.push(rebuild_rule(&parsed.rule_type, parsed.value, dest, &parsed.modifiers));
+                sub_games_domain.push(rebuild_rule(
+                    &parsed.rule_type,
+                    parsed.value,
+                    "DIRECT",
+                    &parsed.modifiers,
+                ));
             } else if effective_target == topo.main_group {
-                if general_is_whitelist && state.settings.strict_general_whitelist {
-                    // Strict mode: ignore subscription's general VPN rules so only user rules & independent services use VPN.
+                if all_direct && state.settings.strict_general_whitelist {
                     continue;
                 }
                 if is_proc {
@@ -1164,21 +1265,33 @@ pub fn apply_app_routing_to_mapping(
                 } else {
                     sub_main_domain.push(trimmed.to_owned());
                 }
-            } else if effective_target.eq_ignore_ascii_case("DIRECT") {
-                if val_lower.contains("torrent") {
-                    sub_torrents.push(trimmed.to_owned());
+            } else if all_direct {
+                if active_services.contains(effective_target) {
+                    if is_proc {
+                        sub_service_process.push(trimmed.to_owned());
+                    } else {
+                        sub_service_domain.push(trimmed.to_owned());
+                    }
                 } else {
-                    sub_direct.push(trimmed.to_owned());
+                    let rewritten = rebuild_rule(&parsed.rule_type, parsed.value, "DIRECT", &parsed.modifiers);
+                    if is_proc {
+                        sub_service_process.push(rewritten);
+                    } else {
+                        sub_service_domain.push(rewritten);
+                    }
                 }
+            } else if is_proc {
+                sub_service_process.push(trimmed.to_owned());
             } else {
-                sub_direct.push(trimmed.to_owned());
+                sub_service_domain.push(trimmed.to_owned());
             }
         }
     }
 
-    // 3. Inject online rule providers (NO proxy-groups injected!)
+    // 3. Inject online rule providers ONLY when games catch-all bypass is actually active
+    let need_torrents_provider = games_catchall_direct && sub_torrents.is_empty();
     let (games_provider, torrents_provider) =
-        inject_rule_providers(config, &state.settings, games_catchall_target.is_some());
+        inject_rule_providers(config, &state.settings, games_catchall_direct, need_torrents_provider);
 
     // 4. Assemble strict leak-free layered rules
     let mut final_rules = Sequence::new();
@@ -1196,9 +1309,12 @@ pub fn apply_app_routing_to_mapping(
     };
 
     // [Layer 0] LAN / IPv6 local & drop / private domains / Steam game downloads CDN
+    let has_profile_geoip_private = sub_private
+        .iter()
+        .any(|r| r.to_ascii_lowercase().starts_with("geoip,private,"));
     if topo.has_private_ips_provider {
         push_line("RULE-SET,private-ips,DIRECT,no-resolve".to_owned(), false);
-    } else {
+    } else if !has_profile_geoip_private {
         for cidr in [
             "127.0.0.0/8",
             "10.0.0.0/8",
@@ -1223,7 +1339,10 @@ pub fn apply_app_routing_to_mapping(
         }
         push_line(r, false);
     }
-    if state.settings.steam_downloads_direct && !explicit_domains.contains("steamcontent.com") {
+    if state.settings.steam_downloads_direct
+        && (games_catchall_direct || has_active_game_or_launcher_block)
+        && !explicit_domains.contains("steamcontent.com")
+    {
         push_line("DOMAIN-SUFFIX,steamcontent.com,DIRECT".to_owned(), false);
         push_line("DOMAIN-SUFFIX,lancache.steamcontent.com,DIRECT".to_owned(), false);
     }
@@ -1241,8 +1360,7 @@ pub fn apply_app_routing_to_mapping(
     }
 
     // [Layer 2] Catch-All Game Processes & Anti-Cheats
-    // Placed ABOVE AdBlock and service domain rules (YouTube/AI/Discord/Cloudflare/Google) so game packets
-    // can NEVER leak into VPN or AdBlock!
+    // Placed ABOVE AdBlock and service domain rules so game packets can NEVER leak into VPN or AdBlock!
     if let Some(games_target) = games_catchall_target {
         for folder in &state.settings.custom_game_folders {
             if let Some(regex) = folder_input_to_regex(folder)
@@ -1317,7 +1435,7 @@ pub fn apply_app_routing_to_mapping(
         }
     }
 
-    // [Layer 3] AdBlock & Independent Services (YouTube, AI, Discord)
+    // [Layer 3] AdBlock & Independent / Rewritten Service Rules (YouTube, AI, Discord, etc.)
     // Placed ABOVE browser overrides and launchers so YouTube/AI/Discord work inside browsers & Steam store!
     for r in sub_adblock {
         push_line(r, false);
@@ -1365,7 +1483,8 @@ pub fn apply_app_routing_to_mapping(
     for r in sub_torrents {
         push_line(r, false);
     }
-    if state.settings.use_online_games_provider
+    if need_torrents_provider
+        && state.settings.use_online_games_provider
         && let Some(ref tp) = torrents_provider
     {
         push_line(format!("RULE-SET,{tp},DIRECT"), false);
@@ -1483,7 +1602,7 @@ pub async fn apply_dns_hygiene_enhancement(mut config: Mapping) -> Mapping {
         Ok(s) => s,
         Err(_) => return config,
     };
-    if state.enabled == Some(true) {
+    if state.enabled == Some(true) && state.settings.list_action != "ignore" {
         // Re-enforce after merge_default_config so clash config cannot downgrade find-process-mode.
         enforce_find_process_mode(&mut config);
         if state.settings.game_dns_hygiene {
@@ -1493,27 +1612,71 @@ pub async fn apply_dns_hygiene_enhancement(mut config: Mapping) -> Mapping {
     config
 }
 
+async fn populate_live_topology_nodes(topo: &mut ProfileRoutingTopology, config: &Mapping) {
+    let alias_map = build_alias_map(config);
+    let Ok(proxies) = Handle::mihomo().get_proxies().await else {
+        return;
+    };
+
+    if let Some(grp) = proxies.proxies.get(&topo.main_group)
+        && let Some(ref now) = grp.now
+    {
+        topo.live_main_node = Some(now.clone());
+    }
+    if topo.has_dedicated_games_group
+        && let Some(grp) = proxies.proxies.get(&topo.games_group)
+        && let Some(ref now) = grp.now
+    {
+        topo.live_games_node = Some(now.clone());
+    }
+
+    for group_name in &topo.selectable_groups {
+        if let Some(grp) = proxies.proxies.get(group_name)
+            && let Some(ref now) = grp.now
+        {
+            topo.live_group_nodes.insert(group_name.clone(), now.clone());
+        }
+
+        // Follow live selection & alias chain up to 8 hops to detect effective DIRECT routing
+        let mut cur = group_name.as_str();
+        let mut resolves_direct = false;
+        for _ in 0..8 {
+            let next_opt = proxies
+                .proxies
+                .get(cur)
+                .and_then(|g| g.now.as_deref())
+                .or_else(|| alias_map.get(cur).map(String::as_str));
+            let Some(raw_next) = next_opt else {
+                break;
+            };
+            let next = raw_next.trim();
+            if next.eq_ignore_ascii_case("DIRECT") {
+                resolves_direct = true;
+                break;
+            }
+            let unwrapped = resolve_alias(next, &alias_map);
+            if unwrapped.eq_ignore_ascii_case("DIRECT") {
+                resolves_direct = true;
+                break;
+            }
+            if next == cur || unwrapped == cur {
+                break;
+            }
+            cur = unwrapped;
+        }
+        if resolves_direct {
+            topo.live_direct_groups.push(group_name.clone());
+        }
+    }
+}
+
 pub async fn inspect_profile_topology(req_profile_uid: Option<&str>) -> Result<ProfileRoutingTopology> {
     let (uid, name, config, _, _) = load_profile_base_mapping(req_profile_uid).await?;
     let state = read_state_file().await.unwrap_or_default();
     let mut topo = resolve_topology(&config, &state.settings);
     topo.profile_uid = uid;
     topo.profile_name = name;
-
-    if let Ok(proxies) = Handle::mihomo().get_proxies().await {
-        if let Some(grp) = proxies.proxies.get(&topo.main_group)
-            && let Some(ref now) = grp.now
-        {
-            topo.live_main_node = Some(now.clone());
-        }
-        if topo.has_dedicated_games_group
-            && let Some(grp) = proxies.proxies.get(&topo.games_group)
-            && let Some(ref now) = grp.now
-        {
-            topo.live_games_node = Some(now.clone());
-        }
-    }
-
+    populate_live_topology_nodes(&mut topo, &config).await;
     Ok(topo)
 }
 
@@ -1525,32 +1688,56 @@ pub async fn build_preview_for_profile(
     let mut topo = resolve_topology(&config, &state.settings);
     topo.profile_uid = uid;
     topo.profile_name = name;
+    populate_live_topology_nodes(&mut topo, &config).await;
 
-    if let Ok(proxies) = Handle::mihomo().get_proxies().await {
-        if let Some(grp) = proxies.proxies.get(&topo.main_group)
-            && let Some(ref now) = grp.now
-        {
-            topo.live_main_node = Some(now.clone());
+    if state.settings.list_action == "ignore" {
+        let base_rules: Vec<String> = config
+            .get("rules")
+            .and_then(Value::as_sequence)
+            .map_or_default(|seq| seq.iter().filter_map(Value::as_str).map(str::to_owned).collect());
+        let max_preview = base_rules.len().min(120);
+        let preview_rules: Sequence = base_rules[..max_preview]
+            .iter()
+            .map(|s| Value::String(s.clone()))
+            .collect();
+        let mut snippet = Mapping::new();
+        snippet.insert(Value::from("rules"), Value::Sequence(preview_rules));
+        let mut yaml = String::from("# Custom list routing is ignored — profile runs natively\n");
+        yaml.push_str(&serde_yaml_ng::to_string(&snippet).unwrap_or_default());
+        if base_rules.len() > max_preview {
+            yaml.push_str(&format!("\n# ... +{} more rules ...\n", base_rules.len() - max_preview));
         }
-        if topo.has_dedicated_games_group
-            && let Some(grp) = proxies.proxies.get(&topo.games_group)
-            && let Some(ref now) = grp.now
-        {
-            topo.live_games_node = Some(now.clone());
-        }
+        let total = base_rules.len();
+        return Ok(PreviewOutcome {
+            yaml,
+            rule_lines: base_rules,
+            user_rule_count: 0,
+            system_rule_count: 0,
+            total_rule_count: total,
+            topology: topo,
+        });
     }
+
+    let extra_dirs = if should_scan_game_dirs(state, Some(&topo)) {
+        scan_game_install_dirs_fast_async().await
+    } else {
+        Vec::new()
+    };
 
     let mut preview_state = state.clone();
     preview_state.enabled = Some(true);
 
-    if let Some((user_count, system_count)) =
-        apply_app_routing_to_mapping(&mut config, &preview_state, &[], &manual_prepend, &manual_append)
-    {
+    if let Some((user_count, system_count)) = apply_app_routing_to_mapping(
+        &mut config,
+        &preview_state,
+        &extra_dirs,
+        &manual_prepend,
+        &manual_append,
+    ) {
         let rule_lines: Vec<String> = config
             .get("rules")
             .and_then(Value::as_sequence)
-            .map(|seq| seq.iter().filter_map(Value::as_str).map(str::to_owned).collect())
-            .unwrap_or_default();
+            .map_or_default(|seq| seq.iter().filter_map(Value::as_str).map(str::to_owned).collect());
         let total = rule_lines.len();
 
         let mut snippet = Mapping::new();
@@ -1597,10 +1784,15 @@ pub async fn apply_app_routing_enhancement(
         Ok(s) => s,
         Err(_) => return config,
     };
-    if state.enabled != Some(true) {
+    if state.enabled != Some(true) || state.settings.list_action == "ignore" {
         return config;
     }
-    let extra_dirs = scan_game_install_dirs_fast_async().await;
+    let topo = resolve_topology(&config, &state.settings);
+    let extra_dirs = if should_scan_game_dirs(&state, Some(&topo)) {
+        scan_game_install_dirs_fast_async().await
+    } else {
+        Vec::new()
+    };
     let _ = apply_app_routing_to_mapping(&mut config, &state, &extra_dirs, manual_prepend, manual_append);
     config
 }
@@ -1679,56 +1871,108 @@ rules:
         let cfg = sample_profile_mapping();
         let topo = resolve_topology(&cfg, &AppRoutingSettings::default());
         assert_eq!(topo.main_group, "🛡️ VPN");
+        assert_eq!(topo.profile_match_target, "🛡️ VPN");
         assert_eq!(topo.games_group, "🎮 Игры");
         assert!(topo.has_dedicated_games_group);
         assert!(topo.detected_services.contains(&"📺 Youtube".to_owned()));
         assert!(topo.detected_services.contains(&"🤖 Нейронки".to_owned()));
         assert!(topo.detected_services.contains(&"💬 Discord".to_owned()));
-        // Unused url-test/auto group must NOT be misclassified as an independent service
+        assert_eq!(
+            topo.rule_groups,
+            vec![
+                "📺 Youtube".to_owned(),
+                "🤖 Нейронки".to_owned(),
+                "💬 Discord".to_owned(),
+                "🎮 Игры".to_owned()
+            ]
+        );
+        // Unused url-test/auto group must NOT be misclassified as an independent service or rule group
         assert!(!topo.detected_services.contains(&"⚡ Авто".to_owned()));
+        assert!(!topo.rule_groups.contains(&"⚡ Авто".to_owned()));
+        assert!(!topo.rule_groups.contains(&"🛡️ VPN".to_owned()));
         assert!(topo.has_private_ips_provider);
     }
 
     #[test]
-    fn follow_group_mode_injects_zero_extra_proxy_groups_and_prevents_game_leaks() {
+    fn multi_group_whitelist_games_and_ai_with_zero_leaks() {
         let mut cfg = sample_profile_mapping();
         let original_group_count = cfg["proxy-groups"].as_sequence().unwrap().len();
         let mut state = AppRoutingState::default();
         state.enabled = Some(true);
-        state.settings.general_mode = "all".to_owned();
-        state.settings.games_mode = "follow_group".to_owned();
+        state.settings.list_action = "proxy".to_owned();
+        state.settings.default_target = "🛡️ VPN".to_owned();
+        state.settings.rest_mode = "groups_direct".to_owned();
+        state.settings.rest_direct_groups = vec!["🎮 Игры".to_owned(), "🤖 Нейронки".to_owned()];
 
-        // User adds Rainbow Six (even via custom/app category!) -> 🛡️ VPN
+        // 1. Rainbow Six explicitly -> 🎮 Игры
         state.prepend_blocks.push(AppRoutingBlock {
             id: "b1".into(),
             source_id: "exe_rainbowsix.exe".into(),
             name: "Rainbow Six".into(),
-            category: "app".into(),
-            target: "🛡️ VPN".into(),
+            category: "game".into(),
+            target: "🎮 Игры".into(),
             kind: "app".into(),
+            paused: false,
             rules: vec![AppRoutingRule {
                 id: "r1".into(),
                 rule_type: "PROCESS-NAME".into(),
                 value: "RainbowSix.exe".into(),
-                target: "🛡️ VPN".into(),
+                target: "🎮 Игры".into(),
+                role: "game".into(),
+                no_resolve: false,
+            }],
+        });
+        // 2. ChatGPT explicitly -> 🤖 Нейронки
+        state.prepend_blocks.push(AppRoutingBlock {
+            id: "b2".into(),
+            source_id: "openai".into(),
+            name: "OpenAI".into(),
+            category: "ai".into(),
+            target: "🤖 Нейронки".into(),
+            kind: "app".into(),
+            paused: false,
+            rules: vec![AppRoutingRule {
+                id: "r2".into(),
+                rule_type: "DOMAIN-SUFFIX".into(),
+                value: "openai.com".into(),
+                target: "🤖 Нейронки".into(),
+                role: "domain".into(),
+                no_resolve: false,
+            }],
+        });
+        // 3. Chrome inherits top target ("") -> 🛡️ VPN (must stay BELOW service domains)
+        state.prepend_blocks.push(AppRoutingBlock {
+            id: "b3".into(),
+            source_id: "chrome".into(),
+            name: "Chrome".into(),
+            category: "app".into(),
+            target: String::new(),
+            kind: "app".into(),
+            paused: false,
+            rules: vec![AppRoutingRule {
+                id: "r3".into(),
+                rule_type: "PROCESS-NAME".into(),
+                value: "chrome.exe".into(),
+                target: String::new(),
                 role: "app".into(),
                 no_resolve: false,
             }],
         });
-        // User adds Chrome -> 🛡️ VPN (browser must stay BELOW YouTube/AI/Discord)
+        // 4. Paused game -> must be skipped completely
         state.prepend_blocks.push(AppRoutingBlock {
-            id: "b2".into(),
-            source_id: "chrome".into(),
-            name: "Chrome".into(),
-            category: "app".into(),
-            target: "🛡️ VPN".into(),
+            id: "b4".into(),
+            source_id: "cs2".into(),
+            name: "CS2".into(),
+            category: "game".into(),
+            target: "🎮 Игры".into(),
             kind: "app".into(),
+            paused: true,
             rules: vec![AppRoutingRule {
-                id: "r2".into(),
+                id: "r4".into(),
                 rule_type: "PROCESS-NAME".into(),
-                value: "chrome.exe".into(),
-                target: "🛡️ VPN".into(),
-                role: "app".into(),
+                value: "cs2.exe".into(),
+                target: "🎮 Игры".into(),
+                role: "game".into(),
                 no_resolve: false,
             }],
         });
@@ -1757,8 +2001,6 @@ rules:
                 .iter()
                 .any(|g| g["name"].as_str().is_some_and(is_legacy_mode_group))
         );
-
-        // find-process-mode upgraded to always
         assert_eq!(cfg["find-process-mode"].as_str(), Some("always"));
 
         let rules: Vec<String> = cfg["rules"]
@@ -1771,48 +2013,51 @@ rules:
         // Final MATCH -> 🛡️ VPN
         assert_eq!(rules.last().unwrap(), "MATCH,🛡️ VPN");
 
+        // Paused block must NOT appear
+        assert!(!rules.iter().any(|r| r == "PROCESS-NAME,cs2.exe,🎮 Игры"));
+
         // Launcher directories are never injected into Layer 2 game folders
         assert!(!rules.iter().any(|r| r.contains("Rockstar Games Launcher")));
         assert!(!rules.iter().any(|r| r.contains("Ubisoft Game Launcher([")));
         assert!(!rules.iter().any(|r| r.contains(r"Program Files \(x86\)[\\/]Steam")));
 
-        // Custom non-standard game dirs are merged into ONE compact regex rule
+        // Custom non-standard game dirs are merged into ONE compact regex rule targeting DIRECT
         let custom_game_rules: Vec<&String> = rules
             .iter()
             .filter(|r| r.contains(r"D:[\\/]CustomGame") || r.contains(r"C:[\\/]Battlefield 1"))
             .collect();
         assert_eq!(custom_game_rules.len(), 1);
+        assert!(custom_game_rules[0].ends_with(",DIRECT"));
 
-        // Explicit user game override (Layer 1) beats catch-all games (Layer 2)
+        // Explicit overrides (Layer 1) beat catch-all games (Layer 2) and rewritten AI group (Layer 3)
+        let openai_pos = rules
+            .iter()
+            .position(|r| r == "DOMAIN-SUFFIX,openai.com,🤖 Нейронки")
+            .unwrap();
         let r6_pos = rules
             .iter()
-            .position(|r| r == "PROCESS-NAME,RainbowSix.exe,🛡️ VPN")
+            .position(|r| r == "PROCESS-NAME,RainbowSix.exe,🎮 Игры")
             .unwrap();
         let game_folder_pos = rules
             .iter()
-            .position(|r| r.contains(r"D:[\\/]CustomGame") && r.ends_with(",🎮 Игры"))
+            .position(|r| r.contains(r"D:[\\/]CustomGame") && r.ends_with(",DIRECT"))
             .unwrap();
         let game_fallback_pos = rules
             .iter()
-            .position(|r| {
-                r.starts_with("PROCESS-NAME-REGEX,") && r.contains("EasyAntiCheat") && r.ends_with(",🎮 Игры")
-            })
+            .position(|r| r.starts_with("PROCESS-NAME-REGEX,") && r.contains("EasyAntiCheat") && r.ends_with(",DIRECT"))
             .unwrap();
-        // Online games provider is active -> bulky offline game exe list is omitted
-        assert!(!rules.iter().any(|r| r.contains("VampireSurvivors\\.exe")));
-        // Service domains (Layer 3) sit BELOW game processes (Layer 2) so games NEVER leak to Discord/YouTube/AI/AdBlock!
+        // Other AI rewritten to DIRECT, while YouTube & Discord remain untouched!
         let adblock_pos = rules
             .iter()
             .position(|r| r == "RULE-SET,category-ads,REJECT-DROP")
             .unwrap();
+        let ai_direct_pos = rules.iter().position(|r| r == "RULE-SET,ai,DIRECT").unwrap();
         let yt_pos = rules.iter().position(|r| r == "RULE-SET,youtube,📺 Youtube").unwrap();
         let discord_pos = rules.iter().position(|r| r == "RULE-SET,discord,💬 Discord").unwrap();
-        // Launchers & subscription game domains (Layer 4) sit BELOW service domains so Steam web trailers still work
         let launcher_pos = rules
             .iter()
-            .position(|r| r.starts_with("PROCESS-NAME-REGEX,") && r.contains("steam\\.exe") && r.ends_with(",🎮 Игры"))
+            .position(|r| r.starts_with("PROCESS-NAME-REGEX,") && r.contains("steam\\.exe") && r.ends_with(",DIRECT"))
             .unwrap();
-        // QUIC reject & browser override (Layer 5) sit BELOW games and service domains!
         let quic_pos = rules
             .iter()
             .position(|r| r == "AND,((NETWORK,UDP),(DST-PORT,443)),REJECT-DROP")
@@ -1822,25 +2067,87 @@ rules:
             .position(|r| r == "PROCESS-NAME,chrome.exe,🛡️ VPN")
             .unwrap();
 
+        assert!(openai_pos < r6_pos);
         assert!(r6_pos < game_folder_pos);
         assert!(game_folder_pos < game_fallback_pos);
         assert!(game_fallback_pos < adblock_pos);
-        assert!(adblock_pos < yt_pos);
+        assert!(adblock_pos < ai_direct_pos);
+        assert!(ai_direct_pos < yt_pos);
         assert!(yt_pos < discord_pos);
         assert!(discord_pos < launcher_pos);
         assert!(launcher_pos < quic_pos);
         assert!(quic_pos < chrome_pos);
+        assert!(rules.contains(&"RULE-SET,games,DIRECT".to_owned()));
         assert!(rules.contains(&"DOMAIN-SUFFIX,steamcontent.com,DIRECT".to_owned()));
     }
 
     #[test]
-    fn whitelist_general_mode_uses_match_direct_and_keeps_services_intact() {
+    fn ignore_mode_returns_none_and_profile_mode_injects_zero_game_bloat() {
+        let mut cfg_ignore = sample_profile_mapping();
+        let mut state_ignore = AppRoutingState::default();
+        state_ignore.enabled = Some(true);
+        state_ignore.settings.list_action = "ignore".to_owned();
+        assert!(
+            apply_app_routing_to_mapping(&mut cfg_ignore, &state_ignore, &["D:\\CustomGame".into()], &[], &[])
+                .is_none()
+        );
+
+        // Direct mode + profile rest -> listed app goes DIRECT, ZERO extra game folders / wls-games-direct / steamcontent
         let mut cfg = sample_profile_mapping();
         let mut state = AppRoutingState::default();
         state.enabled = Some(true);
-        state.settings.general_mode = "whitelist".to_owned();
-        state.settings.games_mode = "direct".to_owned();
+        state.settings.list_action = "direct".to_owned();
+        state.settings.rest_mode = "profile".to_owned();
+        state.prepend_blocks.push(AppRoutingBlock {
+            id: "b1".into(),
+            source_id: "bank".into(),
+            name: "BankApp".into(),
+            category: "app".into(),
+            target: String::new(),
+            kind: "app".into(),
+            paused: false,
+            rules: vec![AppRoutingRule {
+                id: "r1".into(),
+                rule_type: "PROCESS-NAME".into(),
+                value: "bank.exe".into(),
+                target: String::new(),
+                role: "app".into(),
+                no_resolve: false,
+            }],
+        });
+
+        let counts = apply_app_routing_to_mapping(&mut cfg, &state, &["D:\\CustomGame".into()], &[], &[]);
+        assert!(counts.is_some());
+        let rules: Vec<String> = cfg["rules"]
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .filter_map(|v| v.as_str().map(str::to_owned))
+            .collect();
+
+        assert!(rules.contains(&"PROCESS-NAME,bank.exe,DIRECT".to_owned()));
+        assert!(!rules.iter().any(|r| r.contains("wls-games-direct")));
+        assert!(!rules.iter().any(|r| r.contains("wls-torrents")));
+        assert!(!rules.iter().any(|r| r.contains("CustomGame")));
+        assert!(!rules.iter().any(|r| r.contains("steamcontent.com")));
+        // Original profile game & service rules stay untouched
+        assert!(rules.contains(&"RULE-SET,games,🎮 Игры".to_owned()));
+        assert!(rules.contains(&"RULE-SET,ai,🤖 Нейронки".to_owned()));
+        assert_eq!(rules.last().unwrap(), "MATCH,🛡️ VPN");
+    }
+
+    #[test]
+    fn all_direct_general_whitelist_redirects_games_and_disabled_services_to_direct() {
+        let mut cfg = sample_profile_mapping();
+        let mut state = AppRoutingState::default();
+        state.enabled = Some(true);
+        state.settings.list_action = "proxy".to_owned();
+        state.settings.default_target = "🛡️ VPN".to_owned();
+        state.settings.rest_mode = "all_direct".to_owned();
         state.settings.strict_general_whitelist = true;
+        // Keep only YouTube & AI; disable Discord!
+        state.settings.keep_services_custom = true;
+        state.settings.keep_services = vec!["📺 Youtube".to_owned(), "🤖 Нейронки".to_owned()];
         state.prepend_blocks.push(AppRoutingBlock {
             id: "b1".into(),
             source_id: "r6".into(),
@@ -1848,12 +2155,77 @@ rules:
             category: "game".into(),
             target: "🎮 Игры".into(),
             kind: "app".into(),
+            paused: false,
             rules: vec![AppRoutingRule {
                 id: "r1".into(),
                 rule_type: "PROCESS-NAME".into(),
                 value: "RainbowSix.exe".into(),
                 target: "🎮 Игры".into(),
                 role: "game".into(),
+                no_resolve: false,
+            }],
+        });
+
+        apply_app_routing_to_mapping(&mut cfg, &state, &["D:\\CustomGame".into()], &[], &[]);
+        let rules: Vec<String> = cfg["rules"]
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .filter_map(|v| v.as_str().map(str::to_owned))
+            .collect();
+
+        assert_eq!(rules.last().unwrap(), "MATCH,DIRECT");
+        // Chosen game goes to 🎮 Игры, subscription games & disabled Discord redirected to DIRECT!
+        assert!(rules.contains(&"PROCESS-NAME,RainbowSix.exe,🎮 Игры".to_owned()));
+        assert!(rules.contains(&"RULE-SET,games,DIRECT".to_owned()));
+        assert!(rules.contains(&"RULE-SET,discord,DIRECT".to_owned()));
+        // Enabled services stay intact!
+        assert!(rules.contains(&"RULE-SET,youtube,📺 Youtube".to_owned()));
+        assert!(rules.contains(&"RULE-SET,ai,🤖 Нейронки".to_owned()));
+        // Strict mode omitted subscription's general telegram -> 🛡️ VPN rule
+        assert!(!rules.contains(&"RULE-SET,telegram,🛡️ VPN".to_owned()));
+        // No redundant catch-all game folder scan in all_direct (MATCH,DIRECT handles unknown games natively!)
+        assert!(!rules.iter().any(|r| r.contains("CustomGame")));
+        assert!(!rules.iter().any(|r| r.contains("wls-games-direct")));
+    }
+
+    #[test]
+    fn preserves_native_match_direct_on_split_tunneling_profile() {
+        let yaml = r#"
+proxies:
+  - name: LV
+    type: vless
+    server: 1.2.3.4
+    port: 443
+proxy-groups:
+  - name: "🛡️ VPN"
+    type: select
+    proxies: [LV]
+rules:
+  - GEOIP,private,DIRECT,no-resolve
+  - RULE-SET,blocked,🛡️ VPN
+  - MATCH,DIRECT
+"#;
+        let mut cfg = serde_yaml_ng::from_str::<Mapping>(yaml).unwrap();
+        let mut state = AppRoutingState::default();
+        state.enabled = Some(true);
+        state.settings.list_action = "proxy".to_owned();
+        state.settings.default_target = "🛡️ VPN".to_owned();
+        state.settings.rest_mode = "profile".to_owned();
+        state.prepend_blocks.push(AppRoutingBlock {
+            id: "b1".into(),
+            source_id: "cursor".into(),
+            name: "Cursor".into(),
+            category: "app".into(),
+            target: String::new(),
+            kind: "app".into(),
+            paused: false,
+            rules: vec![AppRoutingRule {
+                id: "r1".into(),
+                rule_type: "PROCESS-NAME".into(),
+                value: "Cursor.exe".into(),
+                target: String::new(),
+                role: "app".into(),
                 no_resolve: false,
             }],
         });
@@ -1866,16 +2238,68 @@ rules:
             .filter_map(|v| v.as_str().map(str::to_owned))
             .collect();
 
+        assert!(rules.contains(&"PROCESS-NAME,Cursor.exe,🛡️ VPN".to_owned()));
+        assert!(rules.contains(&"RULE-SET,blocked,🛡️ VPN".to_owned()));
+        // Preserves native MATCH,DIRECT instead of flipping to MATCH,🛡️ VPN!
         assert_eq!(rules.last().unwrap(), "MATCH,DIRECT");
-        // Chosen game goes to 🎮 Игры, other games forced to DIRECT
-        assert!(rules.contains(&"PROCESS-NAME,RainbowSix.exe,🎮 Игры".to_owned()));
-        assert!(rules.contains(&"RULE-SET,games,DIRECT".to_owned()));
-        // Services still intact!
-        assert!(rules.contains(&"RULE-SET,youtube,📺 Youtube".to_owned()));
-        assert!(rules.contains(&"RULE-SET,ai,🤖 Нейронки".to_owned()));
-        assert!(rules.contains(&"RULE-SET,discord,💬 Discord".to_owned()));
-        // Strict mode omitted subscription's general telegram -> 🛡️ VPN rule
-        assert!(!rules.contains(&"RULE-SET,telegram,🛡️ VPN".to_owned()));
+        // Profile already has GEOIP,private,DIRECT -> no duplicate 10 RFC1918 CIDRs!
+        assert!(rules.contains(&"GEOIP,private,DIRECT,no-resolve".to_owned()));
+        assert!(!rules.contains(&"IP-CIDR,192.168.0.0/16,DIRECT,no-resolve".to_owned()));
+    }
+
+    #[test]
+    fn migrates_v3_state_to_v4_preserving_overrides_and_converting_defaults_to_inherit() {
+        let mut v3 = AppRoutingState::default();
+        v3.settings.schema_version = 3;
+        v3.settings.general_mode = "all".to_owned();
+        v3.settings.games_mode = "direct".to_owned();
+        v3.settings.games_group = "🎮 Игры".to_owned();
+        v3.settings.default_target = "🛡️ VPN".to_owned();
+        v3.prepend_blocks.push(AppRoutingBlock {
+            id: "b1".into(),
+            source_id: "tg".into(),
+            name: "Telegram".into(),
+            category: "app".into(),
+            target: "🛡️ VPN".into(),
+            kind: "app".into(),
+            paused: false,
+            rules: vec![AppRoutingRule {
+                id: "r1".into(),
+                rule_type: "PROCESS-NAME".into(),
+                value: "Telegram.exe".into(),
+                target: "🛡️ VPN".into(),
+                role: "app".into(),
+                no_resolve: false,
+            }],
+        });
+        v3.prepend_blocks.push(AppRoutingBlock {
+            id: "b2".into(),
+            source_id: "r6".into(),
+            name: "R6".into(),
+            category: "game".into(),
+            target: "🎮 Игры".into(),
+            kind: "app".into(),
+            paused: false,
+            rules: vec![AppRoutingRule {
+                id: "r2".into(),
+                rule_type: "PROCESS-NAME".into(),
+                value: "RainbowSix.exe".into(),
+                target: "🎮 Игры".into(),
+                role: "game".into(),
+                no_resolve: false,
+            }],
+        });
+
+        let migrated = crate::cmd::app_routing::normalize_app_routing_state(v3);
+        assert_eq!(migrated.settings.schema_version, 4);
+        assert_eq!(migrated.settings.list_action, "proxy");
+        assert_eq!(migrated.settings.rest_mode, "groups_direct");
+        assert_eq!(migrated.settings.rest_direct_groups, vec!["🎮 Игры".to_owned()]);
+        // Default-targeted block becomes inheriting ("")
+        assert_eq!(migrated.prepend_blocks[0].target, "");
+        assert_eq!(migrated.prepend_blocks[0].rules[0].target, "");
+        // Explicit override block preserves its target!
+        assert_eq!(migrated.prepend_blocks[1].target, "🎮 Игры");
     }
 
     #[test]

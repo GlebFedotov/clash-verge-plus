@@ -719,6 +719,16 @@ export interface TranslationResources {
       }
       page: {
         appRouting: {
+          actionClosed: {
+            direct: string
+            ignore: string
+            proxy: string
+          }
+          actionOption: {
+            direct: string
+            ignore: string
+            proxy: string
+          }
           addAnticheat: string
           addAnticheatHint: string
           addButton: string
@@ -732,7 +742,6 @@ export interface TranslationResources {
             customFolderPlaceholder: string
             customGameFolders: string
             gameDnsHygiene: string
-            gamesGroupLabel: string
             independentServices: string
             mainGroupLabel: string
             matchByFolder: string
@@ -750,6 +759,22 @@ export interface TranslationResources {
             running: string
           }
           blockNamePlaceholder: string
+          bulk: {
+            delete: string
+            deletedNotice: string
+            doneBtn: string
+            movedNotice: string
+            moveTo: string
+            pause: string
+            resume: string
+            sectionBypassRest: string
+            sectionBypassRestTooltip: string
+            sectionMoveTooltip: string
+            sectionPauseTooltip: string
+            sectionResumeTooltip: string
+            selectBtn: string
+            selectedCount: string
+          }
           cardSubtitles: {
             byInstallFolder: string
             loadsOnAdd: string
@@ -792,22 +817,18 @@ export interface TranslationResources {
           emptyList: string
           emptySearch: string
           folderScanner: string
-          followGroupHint: string
           footerSummary: string
-          gamesModeDirect: string
-          gamesModeFollowGroup: string
-          gamesModeFollowGroupNow: string
-          gamesModeOff: string
-          generalModeAll: string
-          generalModeWhitelist: string
-          generalTraffic: string
+          footerSummaryIgnored: string
+          ignoredBanner: string
+          inheritOption: string
+          inheritShortBadge: string
+          liveDirectConflict: string
           loading: string
-          newRuleTarget: string
-          newRuleTargetHint: string
           noActiveProfile: string
           notices: {
             addedItem: string
             alreadyAdded: string
+            appliedIgnoredSuccess: string
             appliedSuccess: string
             coreBusy: string
             customSourceDefaultName: string
@@ -827,13 +848,32 @@ export interface TranslationResources {
           onlineBases: string
           onlineBasesCount: string
           onlineSummary: string
-          otherGames: string
+          pauseBlockTooltip: string
+          pausedBadge: string
           pcSummary: string
           pickFolderOnPc: string
           profileLabel: string
           profileUnselected: string
           quickEditTooltip: string
           resetInProfile: string
+          restClosedAllDirect: string
+          restClosedProfile: string
+          restMenu: {
+            allDirectHint: string
+            allDirectTitle: string
+            allPcGames: string
+            autoDetectGamesHint: string
+            currentlyDirect: string
+            groupsHeader: string
+            profileHint: string
+            profileTitle: string
+          }
+          restPrefixAllDirect: string
+          restPrefixGroupsDirect: string
+          restPrefixProfile: string
+          restSuffixPlural: string
+          restSuffixSingular: string
+          resumeBlockTooltip: string
           roles: {
             anticheat: string
             domain: string
@@ -868,6 +908,7 @@ export interface TranslationResources {
           scanning: string
           scanPc: string
           searchPlaceholder: string
+          sentenceListed: string
           showMore: string
           showYamlTooltip: string
           starterPack: string

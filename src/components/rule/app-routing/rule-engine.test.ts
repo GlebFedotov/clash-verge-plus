@@ -4,12 +4,16 @@ import { buildCatalogCards } from './catalog-search'
 import { OFFLINE_BY_ID } from './offline-catalog'
 import { parseOnlineRuleFile } from './online-catalog'
 import {
+  GAMES_SYNTHETIC_GROUP,
   buildEffectiveRuleLines,
   buildFolderScanBlock,
   buildOfflineAppBlock,
   cleanProfileDisplayName,
   computeDiagnostics,
   createDefaultAppRoutingState,
+  groupBlocksByEffectiveRoute,
+  resolveBlockEffectiveTarget,
+  resolveNewCardTarget,
   scoreCatalogQuery,
 } from './rule-engine'
 
@@ -250,15 +254,17 @@ PROCESS-NAME,sublime_text.exe
     ).toBeGreaterThan(0)
   })
 
-  it('routes custom-folder and catalog games to profile games group without injecting extra proxy groups', () => {
+  it('routes custom-folder and catalog games to DIRECT only when games bypass is active', () => {
     const state = createDefaultAppRoutingState()
-    state.settings.generalMode = 'all'
-    state.settings.gamesMode = 'follow_group'
+    state.settings.listAction = 'proxy'
+    state.settings.defaultTarget = '🛡️ VPN'
+    state.settings.restMode = 'groups_direct'
+    state.settings.restDirectGroups = ['🎮 Игры']
     state.settings.customGameFolders = ['D:\\Repacks']
     state.prependBlocks = [
       buildOfflineAppBlock(
         OFFLINE_BY_ID.r6siege,
-        '🛡️ VPN',
+        '🎮 Игры',
         state.settings,
         new Set(),
       ),
@@ -295,6 +301,7 @@ PROCESS-NAME,sublime_text.exe
       ],
       {
         mainGroup: '🛡️ VPN',
+        profileMatchTarget: '🛡️ VPN',
         gamesGroup: '🎮 Игры',
         hasDedicatedGamesGroup: true,
       },
@@ -305,7 +312,7 @@ PROCESS-NAME,sublime_text.exe
         (l) =>
           l.startsWith('PROCESS-PATH-REGEX,') &&
           l.includes('EscapeFromTarkov') &&
-          l.endsWith(',🎮 Игры'),
+          l.endsWith(',DIRECT'),
       ),
     ).toBe(true)
 
@@ -314,14 +321,14 @@ PROCESS-NAME,sublime_text.exe
         (l) =>
           l.startsWith('PROCESS-PATH-REGEX,') &&
           l.includes('Repacks') &&
-          l.endsWith(',🎮 Игры'),
+          l.endsWith(',DIRECT'),
       ),
     ).toBe(true)
 
     // Already covered by explicit override block (RainbowSix.exe) -> must not be duplicated in catch-all tail
     expect(
       bundle.prependLines.some(
-        (l) => l.includes('R6Siege') && l.endsWith(',🎮 Игры'),
+        (l) => l.includes('R6Siege') && l.endsWith(',DIRECT'),
       ),
     ).toBe(false)
 
@@ -330,7 +337,7 @@ PROCESS-NAME,sublime_text.exe
       bundle.prependLines.some(
         (l) =>
           l.includes('steamapps[\\\\/]common[\\\\/]cs2') &&
-          l.endsWith(',🎮 Игры'),
+          l.endsWith(',DIRECT'),
       ),
     ).toBe(false)
 
@@ -340,7 +347,7 @@ PROCESS-NAME,sublime_text.exe
     expect(bundle.appendLines).toContain('MATCH,🛡️ VPN')
 
     const tailProcRule = bundle.prependLines.find(
-      (l) => l.startsWith('PROCESS-NAME-REGEX,') && l.endsWith(',🎮 Игры'),
+      (l) => l.startsWith('PROCESS-NAME-REGEX,') && l.endsWith(',DIRECT'),
     )
     expect(tailProcRule).toBeDefined()
     expect(tailProcRule).toContain('GenshinImpact\\.exe')
@@ -349,19 +356,119 @@ PROCESS-NAME,sublime_text.exe
     expect(tailProcRule).not.toMatch(/[|^(]Launcher\\\.exe[|$)]/)
     expect(tailProcRule).not.toContain('RainbowSix\\.exe')
 
-    // General whitelist mode ends with MATCH,DIRECT
-    state.settings.generalMode = 'whitelist'
-    state.settings.gamesMode = 'direct'
+    // General whitelist mode ends with MATCH,DIRECT and skips redundant game folder catch-all
+    state.settings.restMode = 'all_direct'
+    state.settings.restDirectGroups = []
     const wlBundle = buildEffectiveRuleLines(state, new Set(), [], {
       mainGroup: '🛡️ VPN',
+      profileMatchTarget: '🛡️ VPN',
       gamesGroup: '🎮 Игры',
       hasDedicatedGamesGroup: true,
     })
     expect(wlBundle.appendLines).toContain('MATCH,DIRECT')
     expect(
-      wlBundle.prependLines.some(
-        (l) => l.startsWith('RULE-SET,wls-games-direct,') && l.endsWith(',DIRECT'),
+      wlBundle.prependLines.some((l) =>
+        l.startsWith('RULE-SET,wls-games-direct,'),
+      ),
+    ).toBe(false)
+  })
+
+  it('handles ignore mode, paused blocks, inheritance, smart game target and route grouping', () => {
+    const state = createDefaultAppRoutingState()
+    state.settings.listAction = 'proxy'
+    state.settings.defaultTarget = '🛡️ VPN'
+    state.settings.restMode = 'groups_direct'
+    state.settings.restDirectGroups = ['🎮 Игры', '🤖 Нейронки']
+
+    // Smart target for newly added game -> 🎮 Игры, for app -> '' (inherit)
+    expect(
+      resolveNewCardTarget({
+        cardCategory: 'game',
+        settings: state.settings,
+        gamesGroup: '🎮 Игры',
+        hasDedicatedGamesGroup: true,
+        fallbackProxyGroup: '🛡️ VPN',
+      }),
+    ).toBe('🎮 Игры')
+    expect(
+      resolveNewCardTarget({
+        cardCategory: 'app',
+        settings: state.settings,
+        gamesGroup: '🎮 Игры',
+        hasDedicatedGamesGroup: true,
+        fallbackProxyGroup: '🛡️ VPN',
+      }),
+    ).toBe('')
+
+    const tg = buildOfflineAppBlock(
+      OFFLINE_BY_ID.telegram_app,
+      '',
+      state.settings,
+      new Set(),
+    )
+    const r6 = buildOfflineAppBlock(
+      OFFLINE_BY_ID.r6siege,
+      '🎮 Игры',
+      state.settings,
+      new Set(),
+    )
+    const pausedBlock = {
+      ...buildOfflineAppBlock(
+        OFFLINE_BY_ID.cs2,
+        '🎮 Игры',
+        state.settings,
+        new Set(),
+      ),
+      paused: true,
+    }
+    state.prependBlocks = [tg, r6, pausedBlock]
+
+    // Inheriting block resolves dynamically when listAction switches between proxy and direct
+    expect(resolveBlockEffectiveTarget(tg, state.settings, '🛡️ VPN')).toBe(
+      '🛡️ VPN',
+    )
+    const sections = groupBlocksByEffectiveRoute(
+      state.prependBlocks,
+      state.settings,
+      '🛡️ VPN',
+    )
+    expect(sections).toHaveLength(2)
+    expect(sections[0].effectiveTarget).toBe('🛡️ VPN')
+    expect(sections[1].effectiveTarget).toBe('🎮 Игры')
+    expect(sections[1].blocks).toHaveLength(2)
+    expect(sections[1].allPaused).toBe(false)
+
+    // Paused block is skipped in effective rules
+    const activeBundle = buildEffectiveRuleLines(state, new Set(), [], {
+      mainGroup: '🛡️ VPN',
+      gamesGroup: '🎮 Игры',
+      hasDedicatedGamesGroup: true,
+    })
+    expect(
+      activeBundle.prependLines.some((l) =>
+        l.includes('RainbowSix.exe,🎮 Игры'),
       ),
     ).toBe(true)
+    expect(
+      activeBundle.prependLines.some((l) => l.includes('cs2.exe,🎮 Игры')),
+    ).toBe(false)
+
+    // Switching listAction to 'direct' flips inheriting Telegram to DIRECT automatically
+    state.settings.listAction = 'direct'
+    state.settings.restDirectGroups = [GAMES_SYNTHETIC_GROUP]
+    expect(resolveBlockEffectiveTarget(tg, state.settings, '🛡️ VPN')).toBe(
+      'DIRECT',
+    )
+
+    // Ignore mode emits zero rules and zero diagnostics
+    state.settings.listAction = 'ignore'
+    const ignored = buildEffectiveRuleLines(state, new Set())
+    expect(ignored.totalRuleCount).toBe(0)
+    expect(
+      computeDiagnostics(state.prependBlocks, [], undefined, {
+        settings: state.settings,
+        fallbackProxyGroup: '🛡️ VPN',
+      }),
+    ).toHaveLength(0)
   })
 })

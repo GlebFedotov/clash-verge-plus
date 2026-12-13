@@ -27,14 +27,166 @@ export const LEGACY_MODE_GROUPS = new Set([
   '🎮 Режим игр',
 ])
 
+export const GAMES_SYNTHETIC_GROUP = '__games__'
+
+export type ListAction = 'ignore' | 'direct' | 'proxy'
+export type RestMode = 'profile' | 'all_direct' | 'groups_direct'
+
+export interface RouteBlockSection {
+  key: string
+  effectiveTarget: string
+  blocks: AppRoutingBlock[]
+  allPaused: boolean
+  hasInherited: boolean
+  hasExplicit: boolean
+}
+
+export function normalizeListAction(raw?: string | null): ListAction {
+  if (raw === 'ignore' || raw === 'direct' || raw === 'proxy') return raw
+  return 'proxy'
+}
+
+export function normalizeRestMode(
+  raw?: string | null,
+  listAction: ListAction = 'proxy',
+  groups: readonly string[] = [],
+): RestMode {
+  if (raw === 'all_direct') {
+    return listAction === 'direct' ? 'profile' : 'all_direct'
+  }
+  if (raw === 'groups_direct') {
+    return groups.length > 0 ? 'groups_direct' : 'profile'
+  }
+  return 'profile'
+}
+
+export function looksLikeGamesGroupName(name: string): boolean {
+  const lower = name.toLowerCase()
+  return lower.includes('игр') || lower.includes('game') || name.includes('🎮')
+}
+
+export function resolveGlobalTarget(
+  settings: Pick<AppRoutingSettings, 'listAction' | 'defaultTarget'>,
+  fallbackProxyGroup = 'PROXY',
+): string {
+  const action = normalizeListAction(settings.listAction)
+  if (action === 'direct') return 'DIRECT'
+  const dt = settings.defaultTarget?.trim() ?? ''
+  if (dt && dt.toUpperCase() !== 'DIRECT' && dt.toUpperCase() !== 'PROXY') {
+    return dt
+  }
+  return fallbackProxyGroup.trim() || 'PROXY'
+}
+
+export function resolveBlockEffectiveTarget(
+  block: Pick<AppRoutingBlock, 'target'>,
+  settings: Pick<AppRoutingSettings, 'listAction' | 'defaultTarget'>,
+  fallbackProxyGroup = 'PROXY',
+): string {
+  const explicit = block.target?.trim() ?? ''
+  if (explicit && !LEGACY_MODE_GROUPS.has(explicit)) {
+    return explicit
+  }
+  return resolveGlobalTarget(settings, fallbackProxyGroup)
+}
+
+export function isGamesBypassActive(
+  settings: Pick<
+    AppRoutingSettings,
+    'listAction' | 'restMode' | 'restDirectGroups'
+  >,
+  gamesGroup?: string,
+  hasDedicatedGamesGroup?: boolean,
+): boolean {
+  const action = normalizeListAction(settings.listAction)
+  if (action === 'ignore') return false
+  const groups = settings.restDirectGroups ?? []
+  const restMode = normalizeRestMode(settings.restMode, action, groups)
+  if (restMode !== 'groups_direct') return false
+  return groups.some(
+    (g) =>
+      g === GAMES_SYNTHETIC_GROUP ||
+      looksLikeGamesGroupName(g) ||
+      Boolean(hasDedicatedGamesGroup && gamesGroup && g === gamesGroup),
+  )
+}
+
+export function resolveNewCardTarget(params: {
+  cardCategory: string
+  settings: Pick<
+    AppRoutingSettings,
+    'listAction' | 'defaultTarget' | 'restMode' | 'restDirectGroups'
+  >
+  gamesGroup?: string
+  hasDedicatedGamesGroup?: boolean
+  fallbackProxyGroup: string
+}): string {
+  const action = normalizeListAction(params.settings.listAction)
+  const groups = params.settings.restDirectGroups ?? []
+  const restMode = normalizeRestMode(params.settings.restMode, action, groups)
+  if (
+    action === 'proxy' &&
+    params.cardCategory === 'game' &&
+    params.hasDedicatedGamesGroup &&
+    params.gamesGroup &&
+    restMode === 'groups_direct' &&
+    groups.includes(params.gamesGroup)
+  ) {
+    const globalTarget = resolveGlobalTarget(
+      params.settings,
+      params.fallbackProxyGroup,
+    )
+    if (params.gamesGroup !== globalTarget) {
+      return params.gamesGroup
+    }
+  }
+  return ''
+}
+
+export function groupBlocksByEffectiveRoute(
+  blocks: readonly AppRoutingBlock[],
+  settings: Pick<AppRoutingSettings, 'listAction' | 'defaultTarget'>,
+  fallbackProxyGroup = 'PROXY',
+): RouteBlockSection[] {
+  const byTarget = new Map<string, RouteBlockSection>()
+  for (const blk of blocks) {
+    const effectiveTarget = resolveBlockEffectiveTarget(
+      blk,
+      settings,
+      fallbackProxyGroup,
+    )
+    const inherited = !blk.target.trim()
+    let section = byTarget.get(effectiveTarget)
+    if (!section) {
+      section = {
+        key: effectiveTarget,
+        effectiveTarget,
+        blocks: [],
+        allPaused: true,
+        hasInherited: false,
+        hasExplicit: false,
+      }
+      byTarget.set(effectiveTarget, section)
+    }
+    section.blocks.push(blk)
+    if (!blk.paused) section.allPaused = false
+    if (inherited) section.hasInherited = true
+    else section.hasExplicit = true
+  }
+  return Array.from(byTarget.values())
+}
+
 export function createDefaultAppRoutingState(): AppRoutingState {
   return {
     enabled: false,
     settings: {
-      schemaVersion: 3,
+      schemaVersion: 4,
+      listAction: 'proxy',
+      restMode: 'profile',
+      restDirectGroups: [],
       whitelistMode: 'unified',
       generalMode: 'all',
-      gamesMode: 'follow_group',
+      gamesMode: 'off',
       defaultTarget: 'PROXY',
       matchMode: 'process',
       addLauncher: false,
@@ -59,9 +211,12 @@ export function createDefaultAppRoutingState(): AppRoutingState {
   }
 }
 
-export function formatRuleLine(rule: AppRoutingRule): string {
+export function formatRuleLine(
+  rule: AppRoutingRule,
+  targetOverride?: string,
+): string {
   const ruleType = rule.ruleType.trim().toUpperCase()
-  const target = (rule.target || 'PROXY').trim()
+  const target = (targetOverride ?? rule.target).trim() || 'PROXY'
   if (ruleType === 'MATCH') {
     return `MATCH,${target}`
   }
@@ -187,6 +342,7 @@ export function buildOfflineAppBlock(
     category: item.category,
     target,
     kind: 'app',
+    paused: false,
     rules,
   }
 }
@@ -230,6 +386,7 @@ export function buildDetectedGameBlock(
     category: 'game',
     target,
     kind: 'app',
+    paused: false,
     rules,
   }
 }
@@ -246,6 +403,7 @@ export function buildDetectedExeBlock(
     category: 'app',
     target,
     kind: 'app',
+    paused: false,
     rules: [
       {
         id: makeLocalId('r'),
@@ -292,6 +450,7 @@ export function buildOnlineEntryBlock(
     category: entry.category,
     target,
     kind: 'online',
+    paused: false,
     rules,
   }
 }
@@ -339,7 +498,7 @@ export function buildFolderScanBlock(params: {
 }): AppRoutingBlock {
   const name = params.blockName.trim() || 'CustomApp'
   const rules: AppRoutingRule[] = []
-  const target = params.target.trim() || 'PROXY'
+  const target = params.target.trim()
 
   if (params.mode === 'path' || params.selectedExes.length === 0) {
     rules.push({
@@ -385,6 +544,7 @@ export function buildFolderScanBlock(params: {
     category: 'game',
     target,
     kind: 'app',
+    paused: false,
     rules,
   }
 }
@@ -403,6 +563,7 @@ export function buildCustomRuleBlock(
     category: 'custom',
     target,
     kind: 'custom',
+    paused: false,
     rules: [
       {
         id: makeLocalId('r'),
@@ -618,10 +779,22 @@ export function buildEffectiveRuleLines(
   detectedGames: readonly DetectedGameInstall[] = [],
   options?: {
     mainGroup?: string
+    profileMatchTarget?: string
     gamesGroup?: string
     hasDedicatedGamesGroup?: boolean
   },
 ): EffectiveRulesBundle {
+  const listAction = normalizeListAction(state.settings.listAction)
+  if (listAction === 'ignore') {
+    return {
+      prependLines: [],
+      appendLines: [],
+      systemRuleCount: 0,
+      userRuleCount: 0,
+      totalRuleCount: 0,
+    }
+  }
+
   const prependLines: string[] = []
   const appendLines: string[] = []
   const seenPrepend = new Set<string>()
@@ -636,22 +809,19 @@ export function buildEffectiveRuleLines(
   }
 
   const mainGroup = options?.mainGroup?.trim() || 'PROXY'
-  const hasDedicatedGames = Boolean(
-    options?.hasDedicatedGamesGroup &&
-    options?.gamesGroup?.trim() &&
-    options.gamesGroup.trim() !== mainGroup,
+  const profileMatchTarget = options?.profileMatchTarget?.trim() || mainGroup
+  const restMode = normalizeRestMode(
+    state.settings.restMode,
+    listAction,
+    state.settings.restDirectGroups ?? [],
   )
-  const gamesCatchallTarget: string | null =
-    state.settings.gamesMode === 'off'
-      ? null
-      : state.settings.gamesMode === 'direct'
-        ? 'DIRECT'
-        : hasDedicatedGames
-          ? options!.gamesGroup!.trim()
-          : 'DIRECT'
-
+  const gamesCatchall = isGamesBypassActive(
+    state.settings,
+    options?.gamesGroup,
+    options?.hasDedicatedGamesGroup,
+  )
   const finalMatchTarget =
-    state.settings.generalMode === 'whitelist' ? 'DIRECT' : mainGroup
+    restMode === 'all_direct' ? 'DIRECT' : profileMatchTarget
 
   let systemRuleCount = 0
   for (const lanLine of buildSystemLanRules(availableRuleSets)) {
@@ -659,9 +829,19 @@ export function buildEffectiveRuleLines(
     systemRuleCount += 1
   }
 
+  const activePrependBlocks = state.prependBlocks.filter((b) => !b.paused)
+  const activeAppendBlocks = state.appendBlocks.filter((b) => !b.paused)
+
   const explicitDomains = new Set<string>()
-  for (const blk of state.prependBlocks) {
+  let hasActiveGameOrLauncher = false
+  for (const blk of activePrependBlocks) {
+    if (blk.category === 'game' || blk.category === 'launcher') {
+      hasActiveGameOrLauncher = true
+    }
     for (const r of blk.rules) {
+      if (r.value.toLowerCase().includes('steam')) {
+        hasActiveGameOrLauncher = true
+      }
       if (['DOMAIN', 'DOMAIN-SUFFIX', 'DOMAIN-KEYWORD'].includes(r.ruleType)) {
         explicitDomains.add(r.value.trim().toLowerCase())
       }
@@ -670,6 +850,7 @@ export function buildEffectiveRuleLines(
 
   if (
     state.settings.steamDownloadsDirect &&
+    (gamesCatchall || hasActiveGameOrLauncher) &&
     !explicitDomains.has('steamcontent.com')
   ) {
     pushUnique(
@@ -686,27 +867,28 @@ export function buildEffectiveRuleLines(
   }
 
   let userRuleCount = 0
-  for (const blk of state.prependBlocks) {
+  for (const blk of activePrependBlocks) {
+    const blkTarget = resolveBlockEffectiveTarget(
+      blk,
+      state.settings,
+      mainGroup,
+    )
     for (const rule of blk.rules) {
-      const line = formatRuleLine(rule)
+      const line = formatRuleLine(rule, blkTarget)
       pushUnique(prependLines, seenPrepend, line)
       userRuleCount += 1
     }
   }
 
-  if (gamesCatchallTarget) {
+  if (gamesCatchall) {
     if (state.settings.useOnlineGamesProvider) {
-      pushUnique(
-        prependLines,
-        seenPrepend,
-        `RULE-SET,wls-games-direct,${gamesCatchallTarget}`,
-      )
+      pushUnique(prependLines, seenPrepend, 'RULE-SET,wls-games-direct,DIRECT')
       systemRuleCount += 1
     }
     for (const tailLine of buildGamesBypassTailRules(
       detectedGames,
-      state.prependBlocks,
-      gamesCatchallTarget,
+      activePrependBlocks,
+      'DIRECT',
       state.settings.customGameFolders,
     )) {
       pushUnique(prependLines, seenPrepend, tailLine)
@@ -714,9 +896,14 @@ export function buildEffectiveRuleLines(
     }
   }
 
-  for (const blk of state.appendBlocks) {
+  for (const blk of activeAppendBlocks) {
+    const blkTarget = resolveBlockEffectiveTarget(
+      blk,
+      state.settings,
+      mainGroup,
+    )
     for (const rule of blk.rules) {
-      const line = formatRuleLine(rule)
+      const line = formatRuleLine(rule, blkTarget)
       pushUnique(appendLines, seenAppend, line)
       userRuleCount += 1
     }
@@ -802,11 +989,33 @@ export function computeDiagnostics(
   prependBlocks: readonly AppRoutingBlock[],
   appendBlocks: readonly AppRoutingBlock[],
   translate: DiagnosticsTranslator = defaultDiagT,
+  context?: {
+    settings?: Pick<AppRoutingSettings, 'listAction' | 'defaultTarget'>
+    fallbackProxyGroup?: string
+  },
 ): DiagnosticIssue[] {
+  if (
+    context?.settings &&
+    normalizeListAction(context.settings.listAction) === 'ignore'
+  ) {
+    return []
+  }
+
   const issues: DiagnosticIssue[] = []
+  const activePrepend = prependBlocks.filter((b) => !b.paused)
+  const activeAppend = appendBlocks.filter((b) => !b.paused)
+
+  const effectiveTargetOf = (blk: AppRoutingBlock) =>
+    context?.settings
+      ? resolveBlockEffectiveTarget(
+          blk,
+          context.settings,
+          context.fallbackProxyGroup ?? 'PROXY',
+        )
+      : blk.target.trim() || context?.fallbackProxyGroup || 'PROXY'
 
   // 1. Domain rules placed after a browser PROCESS-NAME block
-  const browserIdx = prependBlocks.findIndex((b) =>
+  const browserIdx = activePrepend.findIndex((b) =>
     b.rules.some(
       (r) =>
         r.ruleType === 'PROCESS-NAME' &&
@@ -814,7 +1023,7 @@ export function computeDiagnostics(
     ),
   )
   if (browserIdx !== -1) {
-    const trappedDomain = prependBlocks
+    const trappedDomain = activePrepend
       .slice(browserIdx + 1)
       .filter((b) =>
         b.rules.some((r) =>
@@ -830,19 +1039,21 @@ export function computeDiagnostics(
           'rules.page.appRouting.diagnostics.domainBelowBrowser',
           {
             domain: trappedDomain[0].name,
-            browser: prependBlocks[browserIdx].name,
+            browser: activePrepend[browserIdx].name,
           },
         ),
         fixLabel: translate(
           'rules.page.appRouting.diagnostics.domainBelowBrowserFix',
         ),
         fix: (prep, app) => {
-          const idx = prep.findIndex((b) =>
-            b.rules.some(
-              (r) =>
-                r.ruleType === 'PROCESS-NAME' &&
-                BROWSER_EXES.has(r.value.toLowerCase()),
-            ),
+          const idx = prep.findIndex(
+            (b) =>
+              !b.paused &&
+              b.rules.some(
+                (r) =>
+                  r.ruleType === 'PROCESS-NAME' &&
+                  BROWSER_EXES.has(r.value.toLowerCase()),
+              ),
           )
           if (idx === -1) return { prependBlocks: prep, appendBlocks: app }
           const moveUp: AppRoutingBlock[] = []
@@ -850,6 +1061,7 @@ export function computeDiagnostics(
           prep.forEach((b, i) => {
             if (
               i > idx &&
+              !b.paused &&
               b.rules.some((r) =>
                 [
                   'GEOSITE',
@@ -864,12 +1076,14 @@ export function computeDiagnostics(
               kept.push(b)
             }
           })
-          const newBrowserIdx = kept.findIndex((b) =>
-            b.rules.some(
-              (r) =>
-                r.ruleType === 'PROCESS-NAME' &&
-                BROWSER_EXES.has(r.value.toLowerCase()),
-            ),
+          const newBrowserIdx = kept.findIndex(
+            (b) =>
+              !b.paused &&
+              b.rules.some(
+                (r) =>
+                  r.ruleType === 'PROCESS-NAME' &&
+                  BROWSER_EXES.has(r.value.toLowerCase()),
+              ),
           )
           kept.splice(Math.max(0, newBrowserIdx), 0, ...moveUp)
           return { prependBlocks: kept, appendBlocks: app }
@@ -878,12 +1092,13 @@ export function computeDiagnostics(
     }
   }
 
-  // 2. Duplicate rules across blocks
+  // 2. Duplicate rules across active blocks
   const seen = new Set<string>()
   let dupCount = 0
-  for (const blk of [...prependBlocks, ...appendBlocks]) {
+  for (const blk of [...activePrepend, ...activeAppend]) {
+    const tgt = effectiveTargetOf(blk)
     for (const rule of blk.rules) {
-      const sig = formatRuleLine(rule).toLowerCase()
+      const sig = formatRuleLine(rule, tgt).toLowerCase()
       if (seen.has(sig)) dupCount += 1
       else seen.add(sig)
     }
@@ -901,15 +1116,19 @@ export function computeDiagnostics(
         const dedupSet = new Set<string>()
         const cleanList = (list: AppRoutingBlock[]) =>
           list
-            .map((blk) => ({
-              ...blk,
-              rules: blk.rules.filter((r) => {
-                const sig = formatRuleLine(r).toLowerCase()
-                if (dedupSet.has(sig)) return false
-                dedupSet.add(sig)
-                return true
-              }),
-            }))
+            .map((blk) => {
+              if (blk.paused) return blk
+              const tgt = effectiveTargetOf(blk)
+              return {
+                ...blk,
+                rules: blk.rules.filter((r) => {
+                  const sig = formatRuleLine(r, tgt).toLowerCase()
+                  if (dedupSet.has(sig)) return false
+                  dedupSet.add(sig)
+                  return true
+                }),
+              }
+            })
             .filter((blk) => blk.rules.length > 0)
         return {
           prependBlocks: cleanList(prep),
@@ -919,11 +1138,11 @@ export function computeDiagnostics(
     })
   }
 
-  // 3. Shared launcher / anticheat rules inside a non-DIRECT game block
-  const blocksWithSharedProcess = prependBlocks.filter(
+  // 3. Shared launcher / anticheat rules inside an active non-DIRECT game block
+  const blocksWithSharedProcess = activePrepend.filter(
     (blk) =>
       blk.category === 'game' &&
-      blk.target !== 'DIRECT' &&
+      effectiveTargetOf(blk).toUpperCase() !== 'DIRECT' &&
       blk.rules.some(
         (r) =>
           (r.role === 'launcher' ||
@@ -945,7 +1164,9 @@ export function computeDiagnostics(
       fix: (prep, app) => ({
         prependBlocks: prep
           .map((blk) =>
-            blk.category === 'game' && blk.target !== 'DIRECT'
+            !blk.paused &&
+            blk.category === 'game' &&
+            effectiveTargetOf(blk).toUpperCase() !== 'DIRECT'
               ? {
                   ...blk,
                   rules: blk.rules.filter(
