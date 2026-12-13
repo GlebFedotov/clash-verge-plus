@@ -9,7 +9,7 @@ const Item = styled(Box)(({ theme: { palette, typography } }) => ({
   margin: '0 12px',
   '[data-theme-preset="new"] &': {
     padding: '10px 0',
-    margin: '0 24px',
+    margin: '0 20px',
   },
   lineHeight: 1.35,
   borderBottom: `1px solid ${palette.divider}`,

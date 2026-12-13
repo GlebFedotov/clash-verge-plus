@@ -10,7 +10,6 @@ import {
   FormControlLabel,
   IconButton,
   Skeleton,
-  Switch,
   Typography,
 } from '@mui/material'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
@@ -25,6 +24,7 @@ import {
 } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { Switch } from '@/components/base'
 import { useLocalStorage } from '@/hooks/use-local-storage'
 import { getIpInfo } from '@/services/api'
 import { useQuery } from '@/services/query-client'
@@ -386,7 +386,7 @@ export const IpInfoCard = () => {
             }}
           >
             <FormControlLabel
-              sx={{ m: 0 }}
+              sx={{ m: 0, gap: 1 }}
               control={
                 <Switch
                   size="small"

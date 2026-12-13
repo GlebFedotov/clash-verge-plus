@@ -194,7 +194,7 @@ const ProxyGroupHeader = (props: RenderProps) => {
       sx={{
         padding: '4px 8px',
         '[data-theme-preset="new"] &': {
-          padding: '6px 24px',
+          padding: '6px 20px',
         },
       }}
     >
@@ -280,7 +280,7 @@ export const ProxyRender = memo(function ProxyRender(props: RenderProps) {
           pr: 3,
           mt: 0.5,
           mb: 1,
-          '[data-theme-preset="new"] &': { px: 3, mt: 1, mb: 1.25 },
+          '[data-theme-preset="new"] &': { px: '20px', mt: 1, mb: 1.25 },
         }}
         url={group.testUrl!}
         groupName={group.name}
@@ -302,7 +302,7 @@ export const ProxyRender = memo(function ProxyRender(props: RenderProps) {
         sx={{
           py: 0,
           pl: 2,
-          '[data-theme-preset="new"] &': { px: 3 },
+          '[data-theme-preset="new"] &': { px: '20px' },
         }}
         onClick={(nextMember) => onChangeProxy(group, nextMember)}
       />
@@ -324,7 +324,7 @@ export const ProxyRender = memo(function ProxyRender(props: RenderProps) {
           px: 2,
           gridTemplateColumns: `repeat(${item.col! || 2}, 1fr)`,
           '[data-theme-preset="new"] &': {
-            px: 3,
+            px: '20px',
             gap: 1.25,
           },
         }}
@@ -355,12 +355,14 @@ const StyledSubtitle = styled('span')`
 
 const StyledTypeBox = styled(Box)(({ theme }) => ({
   display: 'inline-block',
-  border: '1px solid #ccc',
-  borderColor: alpha(theme.palette.primary.main, 0.5),
-  color: alpha(theme.palette.primary.main, 0.8),
-  borderRadius: 4,
+  border: '1px solid',
+  borderColor: alpha(theme.palette.primary.main, 0.45),
+  backgroundColor: alpha(theme.palette.primary.main, 0.1),
+  color: `var(--primary-text-accent, ${alpha(theme.palette.primary.main, 0.85)})`,
+  borderRadius: 5,
   fontSize: 10,
-  padding: '0 4px',
-  lineHeight: 1.5,
+  fontWeight: 600,
+  padding: '0 5px',
+  lineHeight: 1.55,
   marginRight: '8px',
 }))

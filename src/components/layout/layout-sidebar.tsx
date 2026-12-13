@@ -320,17 +320,15 @@ export const LayoutSidebar = (props: LayoutSidebarProps) => {
         <LayoutTraffic />
       </div>
 
-      {rulesEditorOpen && (
-        <UnifiedRulesEditorDialog
-          open={rulesEditorOpen}
-          onClose={() => setRulesEditorOpen(false)}
-          onApplied={() => {
-            void refreshRules()
-            void refreshRuleProviders()
-            void refreshProxy()
-          }}
-        />
-      )}
+      <UnifiedRulesEditorDialog
+        open={rulesEditorOpen}
+        onClose={() => setRulesEditorOpen(false)}
+        onApplied={() => {
+          void refreshRules()
+          void refreshRuleProviders()
+          void refreshProxy()
+        }}
+      />
     </div>
   )
 }

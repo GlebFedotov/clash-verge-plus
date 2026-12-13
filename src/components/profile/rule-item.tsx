@@ -37,14 +37,16 @@ export const RuleItem = (props: Props) => {
         position: 'relative',
         background:
           type === 'original'
-            ? palette.mode === 'dark'
-              ? alpha(palette.background.paper, 0.3)
-              : alpha(palette.grey[400], 0.3)
+            ? `var(--inset-background-color, ${
+                palette.mode === 'dark'
+                  ? alpha(palette.background.paper, 0.3)
+                  : alpha(palette.grey[400], 0.3)
+              })`
             : type === 'delete'
-              ? alpha(palette.error.main, 0.3)
-              : alpha(palette.success.main, 0.3),
+              ? alpha(palette.error.main, 0.2)
+              : alpha(palette.success.main, 0.2),
         height: '100%',
-        borderRadius: '8px',
+        borderRadius: 'var(--inner-radius, 8px)',
       })}
     >
       <ListItemText
@@ -126,12 +128,14 @@ const ListItemTextChild = styled('span')`
 
 const StyledTypeBox = styled(ListItemTextChild)(({ theme }) => ({
   display: 'inline-block',
-  border: '1px solid #ccc',
-  borderColor: alpha(theme.palette.primary.main, 0.5),
-  color: alpha(theme.palette.primary.main, 0.8),
-  borderRadius: 4,
+  border: '1px solid',
+  borderColor: alpha(theme.palette.primary.main, 0.45),
+  backgroundColor: alpha(theme.palette.primary.main, 0.1),
+  color: `var(--primary-text-accent, ${alpha(theme.palette.primary.main, 0.85)})`,
+  borderRadius: 5,
   fontSize: 10,
-  padding: '0 4px',
-  lineHeight: 1.5,
+  fontWeight: 600,
+  padding: '0 5px',
+  lineHeight: 1.55,
   marginRight: '8px',
 }))

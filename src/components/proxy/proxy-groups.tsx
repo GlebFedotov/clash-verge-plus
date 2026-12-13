@@ -650,6 +650,7 @@ function NormalProxyGroups(props: { mode: string }) {
       >
         <StickyVirtualList
           ref={stickyListRef}
+          className="proxy-groups-list"
           items={renderList}
           isGroupItem={(item) => item.type === 0}
           getItemKey={(item) => item.key}

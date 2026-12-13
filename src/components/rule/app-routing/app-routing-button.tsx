@@ -25,13 +25,11 @@ export const AppRoutingButton = ({ onApplied }: Props) => {
         {t('rules.modals.editor.title')}
       </Button>
 
-      {open && (
-        <UnifiedRulesEditorDialog
-          open={open}
-          onClose={() => setOpen(false)}
-          onApplied={onApplied}
-        />
-      )}
+      <UnifiedRulesEditorDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        onApplied={onApplied}
+      />
     </>
   )
 }

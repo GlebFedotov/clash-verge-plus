@@ -62,6 +62,13 @@ export const UnifiedRulesEditorDialog = ({
     useAppRefreshers()
 
   const [activeTab, setActiveTab] = useState<RulesEditorTab>(readLastRulesTab)
+  const [prevOpen, setPrevOpen] = useState(open)
+  if (open !== prevOpen) {
+    setPrevOpen(open)
+    if (open) {
+      setActiveTab(readLastRulesTab())
+    }
+  }
   const [nativeVisualization, setNativeVisualization] = useState(true)
   const [ensuredRulesMap, setEnsuredRulesMap] = useState<
     Record<string, string>
@@ -174,7 +181,7 @@ export const UnifiedRulesEditorDialog = ({
               gap: 0.5,
               p: '3px',
               borderRadius: '12px',
-              bgcolor: 'var(--inset-background-color, action.hover)',
+              bgcolor: 'var(--input-background-color, action.hover)',
             }}
           >
             <Button
@@ -193,20 +200,20 @@ export const UnifiedRulesEditorDialog = ({
                 transition: 'none',
                 color:
                   activeTab === 'apps'
-                    ? theme.palette.primary.main
+                    ? `var(--primary-text-accent, ${theme.palette.primary.main})`
                     : theme.palette.text.secondary,
                 bgcolor:
                   activeTab === 'apps'
-                    ? 'var(--card-background-color, background.paper)'
+                    ? 'var(--inset-background-color, background.paper)'
                     : 'transparent',
                 boxShadow:
                   activeTab === 'apps'
-                    ? `0 1px 3px ${alpha(theme.palette.common.black, 0.14)}`
+                    ? `0 1px 3px ${alpha(theme.palette.common.black, 0.12)}`
                     : 'none',
                 '&:hover': {
                   bgcolor:
                     activeTab === 'apps'
-                      ? 'var(--card-background-color, background.paper)'
+                      ? 'var(--inset-background-color, background.paper)'
                       : alpha(theme.palette.text.primary, 0.06),
                 },
               })}
@@ -230,20 +237,20 @@ export const UnifiedRulesEditorDialog = ({
                 transition: 'none',
                 color:
                   activeTab === 'native'
-                    ? theme.palette.primary.main
+                    ? `var(--primary-text-accent, ${theme.palette.primary.main})`
                     : theme.palette.text.secondary,
                 bgcolor:
                   activeTab === 'native'
-                    ? 'var(--card-background-color, background.paper)'
+                    ? 'var(--inset-background-color, background.paper)'
                     : 'transparent',
                 boxShadow:
                   activeTab === 'native'
-                    ? `0 1px 3px ${alpha(theme.palette.common.black, 0.14)}`
+                    ? `0 1px 3px ${alpha(theme.palette.common.black, 0.12)}`
                     : 'none',
                 '&:hover': {
                   bgcolor:
                     activeTab === 'native'
-                      ? 'var(--card-background-color, background.paper)'
+                      ? 'var(--inset-background-color, background.paper)'
                       : alpha(theme.palette.text.primary, 0.06),
                 },
               })}

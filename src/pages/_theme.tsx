@@ -105,10 +105,10 @@ export const defaultDarkTheme: ThemePaletteTokens = {
   success_color: '#30D158',
 }
 
-interface HslColor {
-  h: number
-  s: number
+interface OklchColor {
   l: number
+  c: number
+  h: number
 }
 
 const clamp = (value: number, min: number, max: number): number =>
@@ -130,7 +130,7 @@ export const normalizeHexColor = (input?: string | null): string | null => {
 }
 
 const hexToRgb = (hex: string): { r: number; g: number; b: number } => {
-  const normalized = normalizeHexColor(hex) ?? '#007AFF'
+  const normalized = normalizeHexColor(hex) ?? NEW_THEME_DEFAULT_ACCENT
   const intVal = Number.parseInt(normalized.slice(1), 16)
   return {
     r: (intVal >> 16) & 255,
@@ -139,95 +139,115 @@ const hexToRgb = (hex: string): { r: number; g: number; b: number } => {
   }
 }
 
-const hexToHsl = (hex: string): HslColor => {
-  const { r: r255, g: g255, b: b255 } = hexToRgb(hex)
-  const r = r255 / 255
-  const g = g255 / 255
-  const b = b255 / 255
-
-  const max = Math.max(r, g, b)
-  const min = Math.min(r, g, b)
-  const l = (max + min) / 2
-  const delta = max - min
-
-  if (delta === 0) {
-    return { h: 224, s: 0, l: l * 100 }
-  }
-
-  const s = delta / (1 - Math.abs(2 * l - 1))
-  let h: number
-  if (max === r) {
-    h = ((g - b) / delta) % 6
-  } else if (max === g) {
-    h = (b - r) / delta + 2
-  } else {
-    h = (r - g) / delta + 4
-  }
-  h = Math.round(h * 60)
-  if (h < 0) h += 360
-
-  return { h, s: s * 100, l: l * 100 }
+const srgbChannelToLinear = (c255: number): number => {
+  const c = c255 / 255
+  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
 }
 
-const hslToHex = (h: number, s: number, l: number): string => {
-  const hue = ((h % 360) + 360) % 360
-  const sat = clamp(s, 0, 100) / 100
-  const light = clamp(l, 0, 100) / 100
+const linearToSrgbChannel = (c: number): number => {
+  const clamped = clamp(c, 0, 1)
+  return clamped <= 0.0031308
+    ? 12.92 * clamped
+    : 1.055 * Math.pow(clamped, 1 / 2.4) - 0.055
+}
 
-  const c = (1 - Math.abs(2 * light - 1)) * sat
-  const x = c * (1 - Math.abs(((hue / 60) % 2) - 1))
-  const m = light - c / 2
+// Björn Ottosson's OKLab / OKLCH conversion (used by Material 3 / Tailwind v4 / Radix)
+const hexToOklch = (hex: string): OklchColor => {
+  const { r: r255, g: g255, b: b255 } = hexToRgb(hex)
+  const r = srgbChannelToLinear(r255)
+  const g = srgbChannelToLinear(g255)
+  const b = srgbChannelToLinear(b255)
 
-  let r1 = 0
-  let g1 = 0
-  let b1 = 0
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
 
-  if (hue < 60) {
-    r1 = c
-    g1 = x
-  } else if (hue < 120) {
-    r1 = x
-    g1 = c
-  } else if (hue < 180) {
-    g1 = c
-    b1 = x
-  } else if (hue < 240) {
-    g1 = x
-    b1 = c
-  } else if (hue < 300) {
-    r1 = x
-    b1 = c
-  } else {
-    r1 = c
-    b1 = x
+  const okL = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s
+  const okA = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s
+  const okB = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s
+
+  const c = Math.hypot(okA, okB)
+  let h = (Math.atan2(okB, okA) * 180) / Math.PI
+  if (h < 0) h += 360
+
+  return { l: okL, c, h: c < 0.001 ? 265 : h }
+}
+
+const oklchToLinearRgb = (
+  okL: number,
+  okC: number,
+  okH: number,
+): { r: number; g: number; b: number } => {
+  const hRad = (okH * Math.PI) / 180
+  const okA = okC * Math.cos(hRad)
+  const okB = okC * Math.sin(hRad)
+
+  const l_ = okL + 0.3963377774 * okA + 0.2158037573 * okB
+  const m_ = okL - 0.1055613458 * okA - 0.0638541728 * okB
+  const s_ = okL - 0.0894841775 * okA - 1.291485548 * okB
+
+  const l = l_ * l_ * l_
+  const m = m_ * m_ * m_
+  const s = s_ * s_ * s_
+
+  return {
+    r: +4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    g: -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    b: -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  }
+}
+
+const isInSrgbGamut = (rgb: { r: number; g: number; b: number }): boolean =>
+  rgb.r >= -0.0005 &&
+  rgb.r <= 1.0005 &&
+  rgb.g >= -0.0005 &&
+  rgb.g <= 1.0005 &&
+  rgb.b >= -0.0005 &&
+  rgb.b <= 1.0005
+
+// Gamut-maps chroma in OKLCH while preserving perceptual lightness (L) and hue (H).
+const oklchToHex = (okL: number, okC: number, okH: number): string => {
+  const l = clamp(okL, 0, 1)
+  const hue = ((okH % 360) + 360) % 360
+  let low = 0
+  let high = Math.max(0, okC)
+  let rgb = oklchToLinearRgb(l, high, hue)
+
+  if (!isInSrgbGamut(rgb)) {
+    for (let i = 0; i < 14; i++) {
+      const mid = (low + high) / 2
+      if (isInSrgbGamut(oklchToLinearRgb(l, mid, hue))) {
+        low = mid
+      } else {
+        high = mid
+      }
+    }
+    rgb = oklchToLinearRgb(l, low, hue)
   }
 
-  const toHex = (v: number) =>
-    Math.round((v + m) * 255)
+  const toHex = (channel: number) =>
+    Math.round(linearToSrgbChannel(channel) * 255)
       .toString(16)
       .padStart(2, '0')
       .toUpperCase()
 
-  return `#${toHex(r1)}${toHex(g1)}${toHex(b1)}`
+  return `#${toHex(rgb.r)}${toHex(rgb.g)}${toHex(rgb.b)}`
 }
 
 const resolveNeutralSurfaceHue = (hue: number): number => {
-  // Pure sky/azure hues (like #007AFF at ~210deg) look greenish on dark surfaces
-  // in sRGB HSL; nudge neutral slate surfaces toward clean cobalt (224deg).
-  if (hue >= 195 && hue <= 223) {
-    return 224
+  // Nudge pure cyan-sky hues slightly toward cobalt so dark neutral surfaces never turn muddy teal.
+  if (hue >= 225 && hue <= 255) {
+    return 260
   }
   return hue
 }
 
 export const getContrastInk = (hex: string): string => {
   const { r, g, b } = hexToRgb(hex)
-  const toLinear = (channel: number) => {
-    const c = channel / 255
-    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
-  }
   const luminance =
-    0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b)
+    0.2126 * srgbChannelToLinear(r) +
+    0.7152 * srgbChannelToLinear(g) +
+    0.0722 * srgbChannelToLinear(b)
   return luminance > 0.36 ? '#0F172A' : '#FFFFFF'
 }
 
@@ -238,53 +258,56 @@ const buildNewPresetTokens = (
 ): { colors: ThemePaletteTokens; surfaces: ThemeSurfaceTokens } => {
   const defaultAccent = NEW_THEME_DEFAULT_ACCENT
   const accent = normalizeHexColor(customAccent) ?? defaultAccent
-  const hsl = hexToHsl(accent)
-  const isNeutral = hsl.s < 8
-  const neutralHue = resolveNeutralSurfaceHue(hsl.h)
-
-  const surfaceChromaLight = isNeutral ? 2 : clamp(hsl.s * 0.14, 5, 13)
-  const surfaceChromaDark = isNeutral ? 3 : clamp(hsl.s * 0.14, 7, 14)
-  const textChroma = isNeutral ? 2 : 8
+  const oklch = hexToOklch(accent)
+  const isNeutral = oklch.c < 0.02
+  const neutralHue = resolveNeutralSurfaceHue(oklch.h)
+  const chromaFactor = isNeutral ? 0.14 : clamp(oklch.c / 0.19, 0.72, 1.15)
 
   const effectivePrimary =
     customAccent != null && normalizeHexColor(customAccent)
       ? accent
       : defaultAccent
 
-  const secondaryColor = hslToHex(
-    hsl.h + 28,
-    isNeutral ? 18 : clamp(hsl.s * 0.6, 38, 72),
-    mode === 'light' ? 44 : 70,
+  // Harmonized secondary & info roles with slightly richer chroma at constant perceptual lightness (OKLCH L).
+  const secondaryColor = oklchToHex(
+    mode === 'light' ? 0.56 : 0.74,
+    isNeutral ? 0.04 : 0.165 * chromaFactor,
+    oklch.h + 32,
   )
 
-  const rawInfoHue = (hsl.h + 348) % 360
-  const infoHue = rawInfoHue >= 175 && rawInfoHue < 208 ? 208 : rawInfoHue
-  const infoColor = hslToHex(
+  const rawInfoHue = (oklch.h + 342) % 360
+  const infoHue = rawInfoHue >= 195 && rawInfoHue < 235 ? 242 : rawInfoHue
+  const infoColor = oklchToHex(
+    mode === 'light' ? 0.54 : 0.72,
+    isNeutral ? 0.11 : 0.155 * chromaFactor,
     infoHue,
-    isNeutral ? 50 : clamp(hsl.s * 0.78, 56, 86),
-    mode === 'light' ? 44 : 68,
   )
 
   if (mode === 'light') {
-    const shellBg = hslToHex(neutralHue, surfaceChromaLight, 92.4)
-    const pageBg = hslToHex(neutralHue, surfaceChromaLight * 0.85, 95.6)
+    // Material 3-inspired Light Tonal Surface Ladder (borderless, separated purely by tonal steps)
+    const shellBg = oklchToHex(0.918, 0.024 * chromaFactor, neutralHue)
+    const pageBg = oklchToHex(0.954, 0.015 * chromaFactor, neutralHue)
     const cardBg = '#FFFFFF'
-    const insetBg = hslToHex(neutralHue, surfaceChromaLight, 93.2)
     const elevatedBg = '#FFFFFF'
-    const inputBg = hslToHex(neutralHue, surfaceChromaLight * 0.85, 94.8)
-    const primaryText = hslToHex(neutralHue, textChroma, 11)
-    const secondaryText = hslToHex(neutralHue, textChroma, 38)
-    const primaryTextAccent = hslToHex(
-      hsl.h,
-      isNeutral ? 12 : clamp(hsl.s, 54, 92),
-      clamp(hsl.l - 10, 28, 44),
+    const insetBg = oklchToHex(0.936, 0.024 * chromaFactor, neutralHue)
+    const inputBg = oklchToHex(0.942, 0.02 * chromaFactor, neutralHue)
+    const primaryText = oklchToHex(0.205, 0.024 * chromaFactor, neutralHue)
+    const secondaryText = oklchToHex(0.485, 0.044 * chromaFactor, neutralHue)
+    const primaryTextAccent = oklchToHex(
+      0.47,
+      isNeutral ? 0.02 : 0.195 * chromaFactor,
+      oklch.h,
     )
-    const navSelectedBg = alpha(effectivePrimary, 0.13)
-    const navSelectedColor = primaryTextAccent
-    const textSelectionBg = hslToHex(
-      hsl.h,
-      isNeutral ? 12 : clamp(hsl.s, 70, 95),
-      44,
+    const navSelectedBg = alpha(effectivePrimary, 0.14)
+    const navSelectedColor = oklchToHex(
+      0.42,
+      isNeutral ? 0.02 : 0.185 * chromaFactor,
+      oklch.h,
+    )
+    const textSelectionBg = oklchToHex(
+      0.54,
+      isNeutral ? 0.03 : 0.195 * chromaFactor,
+      oklch.h,
     )
     const textSelectionColor = getContrastInk(textSelectionBg)
 
@@ -308,12 +331,12 @@ const buildNewPresetTokens = (
         insetBg,
         elevatedBg,
         inputBg,
-        dividerColor: 'rgba(15, 23, 42, 0.075)',
+        dividerColor: 'rgba(15, 23, 42, 0.07)',
         shellDividerColor: 'transparent',
         cardDividerColor: 'rgba(15, 23, 42, 0.06)',
-        borderColor: 'rgba(15, 23, 42, 0.15)',
-        cardBorder: '1px solid rgba(15, 23, 42, 0.06)',
-        subtleBorder: '1px solid rgba(15, 23, 42, 0.08)',
+        borderColor: 'rgba(15, 23, 42, 0.14)',
+        cardBorder: 'none',
+        subtleBorder: 'none',
         selectionColor: alpha(effectivePrimary, 0.18),
         textSelectionBg,
         textSelectionColor,
@@ -321,14 +344,14 @@ const buildNewPresetTokens = (
         scrollbarBg: 'transparent',
         scrollbarThumb: alpha(primaryText, 0.2),
         scrollbarThumbHover: alpha(primaryText, 0.36),
-        windowBorderColor: 'rgba(15, 23, 42, 0.09)',
+        windowBorderColor: 'rgba(15, 23, 42, 0.08)',
         navSelectedBg,
         navSelectedColor,
         navHoverBg: 'rgba(15, 23, 42, 0.05)',
         primaryTextAccent,
-        glassBg: frostedGlass ? 'rgba(255, 255, 255, 0.85)' : elevatedBg,
+        glassBg: frostedGlass ? 'rgba(255, 255, 255, 0.86)' : elevatedBg,
         glassBackdrop: frostedGlass ? 'blur(22px) saturate(180%)' : 'none',
-        glassBorder: '1px solid rgba(15, 23, 42, 0.08)',
+        glassBorder: 'none',
         shapeRadius: 10,
         pageCornerRadius: 18,
         cardRadius: 16,
@@ -344,28 +367,32 @@ const buildNewPresetTokens = (
     }
   }
 
-  const shellBg = hslToHex(neutralHue, surfaceChromaDark, 8.2)
-  const pageBg = hslToHex(neutralHue, surfaceChromaDark, 11.0)
-  const cardBg = hslToHex(neutralHue, surfaceChromaDark * 0.92, 14.8)
-  const insetBg = hslToHex(neutralHue, surfaceChromaDark * 0.9, 19.2)
-  const elevatedBg = hslToHex(neutralHue, surfaceChromaDark * 0.92, 17.6)
-  const primaryText = hslToHex(neutralHue, textChroma, 95)
-  const secondaryText = hslToHex(neutralHue, textChroma, 72)
-  const primaryTextAccent = hslToHex(
-    hsl.h,
-    isNeutral ? 12 : clamp(hsl.s * 0.85, 58, 92),
-    clamp(hsl.l + 14, 70, 82),
+  // Material 3-inspired Dark Tonal Surface Ladder (OKLCH L monotonically climbs with elevation):
+  // shellBg (0.160) < pageBg (0.194) < cardBg (0.242) ~ elevatedBg (0.238) < insetBg (0.298)
+  // inputBg (0.172) sits recessed below cardBg/elevatedBg for clean borderless inputs.
+  const shellBg = oklchToHex(0.16, 0.018 * chromaFactor, neutralHue)
+  const pageBg = oklchToHex(0.194, 0.022 * chromaFactor, neutralHue)
+  const cardBg = oklchToHex(0.242, 0.027 * chromaFactor, neutralHue)
+  const elevatedBg = oklchToHex(0.238, 0.027 * chromaFactor, neutralHue)
+  const insetBg = oklchToHex(0.298, 0.035 * chromaFactor, neutralHue)
+  const inputBg = oklchToHex(0.172, 0.021 * chromaFactor, neutralHue)
+  const primaryText = oklchToHex(0.955, 0.014 * chromaFactor, neutralHue)
+  const secondaryText = oklchToHex(0.75, 0.038 * chromaFactor, neutralHue)
+  const primaryTextAccent = oklchToHex(
+    0.78,
+    isNeutral ? 0.02 : 0.155 * chromaFactor,
+    oklch.h,
   )
-  const navSelectedBg = alpha(effectivePrimary, 0.2)
-  const navSelectedColor = hslToHex(
-    neutralHue,
-    isNeutral ? 10 : clamp(hsl.s * 0.45, 28, 66),
-    92,
+  const navSelectedBg = alpha(effectivePrimary, 0.22)
+  const navSelectedColor = oklchToHex(
+    0.935,
+    isNeutral ? 0.01 : 0.055 * chromaFactor,
+    oklch.h,
   )
-  const textSelectionBg = hslToHex(
-    hsl.h,
-    isNeutral ? 16 : clamp(hsl.s, 68, 92),
-    46,
+  const textSelectionBg = oklchToHex(
+    0.58,
+    isNeutral ? 0.03 : 0.19 * chromaFactor,
+    oklch.h,
   )
   const textSelectionColor = getContrastInk(textSelectionBg)
 
@@ -388,13 +415,13 @@ const buildNewPresetTokens = (
       cardBg,
       insetBg,
       elevatedBg,
-      inputBg: hslToHex(neutralHue, surfaceChromaDark * 0.85, 12.2),
+      inputBg,
       dividerColor: 'rgba(255, 255, 255, 0.075)',
       shellDividerColor: 'transparent',
       cardDividerColor: 'rgba(255, 255, 255, 0.06)',
       borderColor: 'rgba(255, 255, 255, 0.16)',
-      cardBorder: '1px solid rgba(255, 255, 255, 0.06)',
-      subtleBorder: '1px solid rgba(255, 255, 255, 0.08)',
+      cardBorder: 'none',
+      subtleBorder: 'none',
       selectionColor: alpha(effectivePrimary, 0.3),
       textSelectionBg,
       textSelectionColor,
@@ -407,11 +434,9 @@ const buildNewPresetTokens = (
       navSelectedColor,
       navHoverBg: 'rgba(255, 255, 255, 0.06)',
       primaryTextAccent,
-      glassBg: frostedGlass ? alpha(elevatedBg, 0.84) : elevatedBg,
+      glassBg: frostedGlass ? alpha(elevatedBg, 0.86) : elevatedBg,
       glassBackdrop: frostedGlass ? 'blur(22px) saturate(180%)' : 'none',
-      glassBorder: frostedGlass
-        ? '1px solid rgba(255, 255, 255, 0.11)'
-        : '1px solid rgba(255, 255, 255, 0.08)',
+      glassBorder: 'none',
       shapeRadius: 10,
       pageCornerRadius: 18,
       cardRadius: 16,
@@ -422,7 +447,7 @@ const buildNewPresetTokens = (
       navItemRadius: 99,
       chipRadius: 8,
       cardShadow: 'none',
-      dialogShadow: '0 20px 48px rgba(0, 0, 0, 0.5)',
+      dialogShadow: '0 20px 48px rgba(0, 0, 0, 0.48)',
     },
   }
 }

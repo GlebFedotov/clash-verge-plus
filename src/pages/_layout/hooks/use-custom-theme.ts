@@ -6,6 +6,7 @@ import {
 import { Theme as TauriOsTheme } from '@tauri-apps/api/window'
 import { useEffect, useMemo } from 'react'
 
+import { DialogTransition } from '@/components/base/dialog-transition'
 import { useVerge } from '@/hooks/use-verge'
 import {
   getContrastInk,
@@ -69,34 +70,39 @@ ${css}
 }`
 }
 
+const DIALOG_TRANSITION_EASING = {
+  enter: 'cubic-bezier(0.2, 0, 0, 1)',
+  exit: 'cubic-bezier(0.4, 0, 1, 1)',
+} as const
+
 const UI_TRANSITION_DURATIONS = {
-  shortest: 55,
-  shorter: 70,
-  short: 80,
-  standard: 85,
-  complex: 95,
-  enteringScreen: 85,
-  leavingScreen: 65,
+  shortest: 65,
+  shorter: 80,
+  short: 90,
+  standard: 95,
+  complex: 100,
+  enteringScreen: 100,
+  leavingScreen: 85,
 } as const
 
 const OVERLAY_TRANSITION_DURATION = {
-  enter: 85,
-  exit: 65,
+  enter: 100,
+  exit: 85,
 } as const
 
 const MENU_TRANSITION_DURATION = {
-  enter: 80,
-  exit: 60,
+  enter: 95,
+  exit: 85,
 } as const
 
 const COLLAPSE_TRANSITION_DURATION = {
-  enter: 90,
-  exit: 70,
+  enter: 100,
+  exit: 85,
 } as const
 
 const TOOLTIP_TRANSITION_DURATION = {
-  enter: 75,
-  exit: 55,
+  enter: 85,
+  exit: 70,
 } as const
 
 const buildComponentsOverrides = (
@@ -110,23 +116,41 @@ const buildComponentsOverrides = (
     return {
       MuiDialog: {
         defaultProps: {
+          slots: {
+            transition: DialogTransition,
+          },
           transitionDuration: OVERLAY_TRANSITION_DURATION,
         },
       },
       MuiMenu: {
         defaultProps: {
           transitionDuration: MENU_TRANSITION_DURATION,
+          slotProps: {
+            transition: {
+              easing: DIALOG_TRANSITION_EASING,
+            },
+          },
         },
       },
       MuiPopover: {
         defaultProps: {
           transitionDuration: MENU_TRANSITION_DURATION,
+          slotProps: {
+            transition: {
+              easing: DIALOG_TRANSITION_EASING,
+            },
+          },
         },
       },
       MuiSelect: {
         defaultProps: {
           MenuProps: {
             transitionDuration: MENU_TRANSITION_DURATION,
+            slotProps: {
+              transition: {
+                easing: DIALOG_TRANSITION_EASING,
+              },
+            },
           },
         },
       },
@@ -278,6 +302,9 @@ const buildComponentsOverrides = (
     },
     MuiDialog: {
       defaultProps: {
+        slots: {
+          transition: DialogTransition,
+        },
         transitionDuration: OVERLAY_TRANSITION_DURATION,
       },
       styleOverrides: {
@@ -314,6 +341,11 @@ const buildComponentsOverrides = (
     MuiMenu: {
       defaultProps: {
         transitionDuration: MENU_TRANSITION_DURATION,
+        slotProps: {
+          transition: {
+            easing: DIALOG_TRANSITION_EASING,
+          },
+        },
       },
       styleOverrides: {
         paper: {
@@ -325,6 +357,11 @@ const buildComponentsOverrides = (
     MuiPopover: {
       defaultProps: {
         transitionDuration: MENU_TRANSITION_DURATION,
+        slotProps: {
+          transition: {
+            easing: DIALOG_TRANSITION_EASING,
+          },
+        },
       },
       styleOverrides: {
         paper: {
@@ -337,6 +374,11 @@ const buildComponentsOverrides = (
       defaultProps: {
         MenuProps: {
           transitionDuration: MENU_TRANSITION_DURATION,
+          slotProps: {
+            transition: {
+              easing: DIALOG_TRANSITION_EASING,
+            },
+          },
         },
       },
     },
@@ -357,13 +399,11 @@ const buildComponentsOverrides = (
           backgroundColor: surfaces.inputBg,
           transition: 'none',
           '& .MuiOutlinedInput-notchedOutline': {
-            borderColor: lightMode
-              ? 'rgba(15, 23, 42, 0.11)'
-              : 'rgba(255, 255, 255, 0.10)',
+            borderColor: 'transparent',
             transition: 'none',
           },
           '&:hover .MuiOutlinedInput-notchedOutline': {
-            borderColor: alpha(primaryMain, 0.45),
+            borderColor: alpha(primaryMain, 0.36),
           },
           '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
             borderColor: primaryMain,
@@ -688,9 +728,14 @@ export const useCustomTheme = () => {
       rootEle.style.setProperty('--page-background-color', surfaces.pageBg)
       rootEle.style.setProperty('--card-background-color', surfaces.cardBg)
       rootEle.style.setProperty('--inset-background-color', surfaces.insetBg)
+      rootEle.style.setProperty('--input-background-color', surfaces.inputBg)
       rootEle.style.setProperty(
         '--elevated-background-color',
         surfaces.elevatedBg,
+      )
+      rootEle.style.setProperty(
+        '--primary-text-accent',
+        surfaces.primaryTextAccent,
       )
       rootEle.style.setProperty('--border-color', surfaces.borderColor)
       rootEle.style.setProperty('--card-border', surfaces.cardBorder)

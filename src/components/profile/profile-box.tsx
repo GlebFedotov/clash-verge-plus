@@ -17,9 +17,9 @@ export const ProfileBox = styled(Box)(
     }[key]!
 
     const h2color = {
-      'light-true': primary.main,
+      'light-true': `var(--primary-text-accent, ${primary.main})`,
       'light-false': text.primary,
-      'dark-true': primary.main,
+      'dark-true': `var(--primary-text-accent, ${primary.main})`,
       'dark-false': text.primary,
     }[key]!
 

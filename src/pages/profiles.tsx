@@ -664,9 +664,9 @@ const ProfilePage = () => {
           display: 'flex',
           alignItems: 'center',
           '[data-theme-preset="new"] &': {
-            pt: 2,
-            mb: 1.5,
-            mx: '24px',
+            pt: '20px',
+            mb: '16px',
+            mx: '20px',
             height: 'auto',
           },
         }}
@@ -752,9 +752,9 @@ const ProfilePage = () => {
           height: 'calc(100% - 48px)',
           overflowY: 'auto',
           '[data-theme-preset="new"] &': {
-            px: '24px',
-            pb: 2,
-            height: 'calc(100% - 68px)',
+            px: '20px',
+            pb: '20px',
+            height: 'calc(100% - 72px)',
           },
         }}
       >

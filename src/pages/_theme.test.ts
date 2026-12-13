@@ -39,10 +39,14 @@ describe('theme presets', () => {
 
     expect(newLight.colors.primary_color).toBe(NEW_THEME_DEFAULT_ACCENT)
     expect(newDark.colors.primary_color).toBe(NEW_THEME_DEFAULT_ACCENT)
+    expect(newLight.surfaces.cardBorder).toBe('none')
+    expect(newDark.surfaces.cardBorder).toBe('none')
     expect(newLight.surfaces.shellBg).not.toBe(newLight.surfaces.pageBg)
     expect(newLight.surfaces.pageBg).not.toBe(newLight.surfaces.cardBg)
+    expect(newLight.surfaces.cardBg).not.toBe(newLight.surfaces.insetBg)
     expect(newDark.surfaces.shellBg).not.toBe(newDark.surfaces.pageBg)
     expect(newDark.surfaces.pageBg).not.toBe(newDark.surfaces.cardBg)
+    expect(newDark.surfaces.elevatedBg).not.toBe(newDark.surfaces.insetBg)
   })
 
   it('dynamically harmonizes secondary, info and surface tints from any custom accent', () => {

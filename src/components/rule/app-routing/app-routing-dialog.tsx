@@ -37,7 +37,6 @@ import {
   MenuItem,
   Select,
   Stack,
-  Switch,
   TextField,
   Tooltip,
   Typography,
@@ -46,6 +45,7 @@ import { useLockFn } from 'ahooks'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { Switch } from '@/components/base'
 import { useProfiles } from '@/hooks/use-profiles'
 import {
   useAppRefreshers,
@@ -982,233 +982,373 @@ export const AppRoutingDialog = ({
         )}
 
         {/* Global settings strip */}
+        <Box
+          sx={{
+            flexShrink: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 1,
+            px: 1.75,
+            py: 1.25,
+            borderRadius: '14px',
+            bgcolor: 'var(--inset-background-color, action.hover)',
+          }}
+        >
+          {/* Row 1: General traffic, Other games, Route for new rules */}
           <Box
             sx={{
-              flexShrink: 0,
               display: 'flex',
-              flexDirection: 'column',
-              gap: 1,
-              px: 1.75,
-              py: 1.25,
-              borderRadius: '14px',
-              bgcolor: 'var(--inset-background-color, action.hover)',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              gap: 1.5,
             }}
           >
-            {/* Row 1: General traffic, Other games, Route for new rules */}
-            <Box
-              sx={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                alignItems: 'center',
-                gap: 1.5,
-              }}
-            >
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                <Typography variant="body2" color="text.secondary">
-                  {t('rules.page.appRouting.generalTraffic')}
-                </Typography>
-                <Select
-                  size="small"
-                  value={
-                    routingState.settings.generalMode === 'whitelist'
-                      ? 'whitelist'
-                      : 'all'
-                  }
-                  onChange={(e) => {
-                    const generalMode = e.target.value
-                    updateAndPersist((prev) => ({
-                      ...prev,
-                      settings: { ...prev.settings, generalMode },
-                    }))
-                  }}
-                  sx={{ minWidth: 230 }}
-                >
-                  <MenuItem value="all">
-                    {t('rules.page.appRouting.generalModeAll', {
-                      group: effectiveMainGroup,
-                    })}
-                  </MenuItem>
-                  <MenuItem value="whitelist">
-                    {t('rules.page.appRouting.generalModeWhitelist')}
-                  </MenuItem>
-                </Select>
-              </Box>
-
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                <Typography variant="body2" color="text.secondary">
-                  {t('rules.page.appRouting.otherGames')}
-                </Typography>
-                <Select
-                  size="small"
-                  value={effectiveGamesMode}
-                  onChange={(e) => {
-                    const gamesMode = e.target.value
-                    updateAndPersist((prev) => ({
-                      ...prev,
-                      settings: { ...prev.settings, gamesMode },
-                    }))
-                  }}
-                  sx={{ minWidth: 245 }}
-                >
-                  {hasDedicatedGamesGroup && (
-                    <MenuItem value="follow_group">
-                      {topology?.liveGamesNode
-                        ? t('rules.page.appRouting.gamesModeFollowGroupNow', {
-                            group: effectiveGamesGroup,
-                            now: topology.liveGamesNode,
-                          })
-                        : t('rules.page.appRouting.gamesModeFollowGroup', {
-                            group: effectiveGamesGroup,
-                          })}
-                    </MenuItem>
-                  )}
-                  <MenuItem value="direct">
-                    {t('rules.page.appRouting.gamesModeDirect')}
-                  </MenuItem>
-                  <MenuItem value="off">
-                    {t('rules.page.appRouting.gamesModeOff')}
-                  </MenuItem>
-                </Select>
-              </Box>
-
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                <Tooltip title={t('rules.page.appRouting.newRuleTargetHint')}>
-                  <Box
-                    sx={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 0.4,
-                      cursor: 'help',
-                    }}
-                  >
-                    <Typography variant="body2" color="text.secondary">
-                      {t('rules.page.appRouting.newRuleTarget')}
-                    </Typography>
-                    <InfoOutlined
-                      sx={{ fontSize: 15, color: 'text.secondary' }}
-                    />
-                  </Box>
-                </Tooltip>
-                <Select
-                  size="small"
-                  value={safeDefaultTarget}
-                  onChange={(e) => {
-                    const target = e.target.value
-                    setCustomRuleTarget(target)
-                    updateAndPersist((prev) => ({
-                      ...prev,
-                      settings: { ...prev.settings, defaultTarget: target },
-                    }))
-                  }}
-                  sx={{ minWidth: 140 }}
-                >
-                  {targetOptions.map((opt) => (
-                    <MenuItem key={opt} value={opt}>
-                      {opt}
-                    </MenuItem>
-                  ))}
-                </Select>
-              </Box>
-            </Box>
-
-            {/* Row 2: +Launcher, +Anti-cheat (outside Advanced!), contextual hint, Advanced toggle */}
-            <Box
-              sx={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                alignItems: 'center',
-                gap: 1.5,
-              }}
-            >
-              <Tooltip title={t('rules.page.appRouting.addLauncherHint')}>
-                <FormControlLabel
-                  sx={{ m: 0 }}
-                  control={
-                    <Switch
-                      size="small"
-                      checked={routingState.settings.addLauncher}
-                      onChange={(e) => {
-                        const checked = e.target.checked
-                        updateAndPersist((prev) => ({
-                          ...prev,
-                          settings: {
-                            ...prev.settings,
-                            addLauncher: checked,
-                          },
-                        }))
-                      }}
-                    />
-                  }
-                  label={
-                    <Typography variant="body2">
-                      {t('rules.page.appRouting.addLauncher')}
-                    </Typography>
-                  }
-                />
-              </Tooltip>
-
-              <Tooltip title={t('rules.page.appRouting.addAnticheatHint')}>
-                <FormControlLabel
-                  sx={{ m: 0 }}
-                  control={
-                    <Switch
-                      size="small"
-                      checked={routingState.settings.addAnticheat}
-                      onChange={(e) => {
-                        const checked = e.target.checked
-                        updateAndPersist((prev) => ({
-                          ...prev,
-                          settings: {
-                            ...prev.settings,
-                            addAnticheat: checked,
-                          },
-                        }))
-                      }}
-                    />
-                  }
-                  label={
-                    <Typography variant="body2">
-                      {t('rules.page.appRouting.addAnticheat')}
-                    </Typography>
-                  }
-                />
-              </Tooltip>
-
-              {hasDedicatedGamesGroup &&
-                effectiveGamesMode === 'follow_group' && (
-                  <Typography
-                    variant="caption"
-                    color="text.secondary"
-                    sx={{ flex: 1, minWidth: 220 }}
-                  >
-                    {t('rules.page.appRouting.followGroupHint', {
-                      group: effectiveGamesGroup,
-                    })}
-                  </Typography>
-                )}
-
-              <Button
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+              <Typography variant="body2" color="text.secondary">
+                {t('rules.page.appRouting.generalTraffic')}
+              </Typography>
+              <Select
                 size="small"
-                variant={showAdvancedSettings ? 'contained' : 'outlined'}
-                color={showAdvancedSettings ? 'primary' : 'inherit'}
-                startIcon={<TuneRounded />}
-                onClick={() => setShowAdvancedSettings((v) => !v)}
-                sx={{ ml: 'auto' }}
+                value={
+                  routingState.settings.generalMode === 'whitelist'
+                    ? 'whitelist'
+                    : 'all'
+                }
+                onChange={(e) => {
+                  const generalMode = e.target.value
+                  updateAndPersist((prev) => ({
+                    ...prev,
+                    settings: { ...prev.settings, generalMode },
+                  }))
+                }}
+                sx={{ minWidth: 230 }}
               >
-                {t('rules.page.appRouting.advancedSettings')}
-              </Button>
+                <MenuItem value="all">
+                  {t('rules.page.appRouting.generalModeAll', {
+                    group: effectiveMainGroup,
+                  })}
+                </MenuItem>
+                <MenuItem value="whitelist">
+                  {t('rules.page.appRouting.generalModeWhitelist')}
+                </MenuItem>
+              </Select>
             </Box>
 
-            <Collapse in={showAdvancedSettings}>
-              <Divider sx={{ my: 0.5 }} />
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+              <Typography variant="body2" color="text.secondary">
+                {t('rules.page.appRouting.otherGames')}
+              </Typography>
+              <Select
+                size="small"
+                value={effectiveGamesMode}
+                onChange={(e) => {
+                  const gamesMode = e.target.value
+                  updateAndPersist((prev) => ({
+                    ...prev,
+                    settings: { ...prev.settings, gamesMode },
+                  }))
+                }}
+                sx={{ minWidth: 245 }}
+              >
+                {hasDedicatedGamesGroup && (
+                  <MenuItem value="follow_group">
+                    {topology?.liveGamesNode
+                      ? t('rules.page.appRouting.gamesModeFollowGroupNow', {
+                          group: effectiveGamesGroup,
+                          now: topology.liveGamesNode,
+                        })
+                      : t('rules.page.appRouting.gamesModeFollowGroup', {
+                          group: effectiveGamesGroup,
+                        })}
+                  </MenuItem>
+                )}
+                <MenuItem value="direct">
+                  {t('rules.page.appRouting.gamesModeDirect')}
+                </MenuItem>
+                <MenuItem value="off">
+                  {t('rules.page.appRouting.gamesModeOff')}
+                </MenuItem>
+              </Select>
+            </Box>
+
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+              <Tooltip title={t('rules.page.appRouting.newRuleTargetHint')}>
+                <Box
+                  sx={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 0.4,
+                    cursor: 'help',
+                  }}
+                >
+                  <Typography variant="body2" color="text.secondary">
+                    {t('rules.page.appRouting.newRuleTarget')}
+                  </Typography>
+                  <InfoOutlined
+                    sx={{ fontSize: 15, color: 'text.secondary' }}
+                  />
+                </Box>
+              </Tooltip>
+              <Select
+                size="small"
+                value={safeDefaultTarget}
+                onChange={(e) => {
+                  const target = e.target.value
+                  setCustomRuleTarget(target)
+                  updateAndPersist((prev) => ({
+                    ...prev,
+                    settings: { ...prev.settings, defaultTarget: target },
+                  }))
+                }}
+                sx={{ minWidth: 140 }}
+              >
+                {targetOptions.map((opt) => (
+                  <MenuItem key={opt} value={opt}>
+                    {opt}
+                  </MenuItem>
+                ))}
+              </Select>
+            </Box>
+          </Box>
+
+          {/* Row 2: +Launcher, +Anti-cheat (outside Advanced!), contextual hint, Advanced toggle */}
+          <Box
+            sx={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              gap: 1.5,
+            }}
+          >
+            <Tooltip title={t('rules.page.appRouting.addLauncherHint')}>
+              <FormControlLabel
+                sx={{ m: 0, gap: 1 }}
+                control={
+                  <Switch
+                    size="small"
+                    checked={routingState.settings.addLauncher}
+                    onChange={(e) => {
+                      const checked = e.target.checked
+                      updateAndPersist((prev) => ({
+                        ...prev,
+                        settings: {
+                          ...prev.settings,
+                          addLauncher: checked,
+                        },
+                      }))
+                    }}
+                  />
+                }
+                label={
+                  <Typography variant="body2">
+                    {t('rules.page.appRouting.addLauncher')}
+                  </Typography>
+                }
+              />
+            </Tooltip>
+
+            <Tooltip title={t('rules.page.appRouting.addAnticheatHint')}>
+              <FormControlLabel
+                sx={{ m: 0, gap: 1 }}
+                control={
+                  <Switch
+                    size="small"
+                    checked={routingState.settings.addAnticheat}
+                    onChange={(e) => {
+                      const checked = e.target.checked
+                      updateAndPersist((prev) => ({
+                        ...prev,
+                        settings: {
+                          ...prev.settings,
+                          addAnticheat: checked,
+                        },
+                      }))
+                    }}
+                  />
+                }
+                label={
+                  <Typography variant="body2">
+                    {t('rules.page.appRouting.addAnticheat')}
+                  </Typography>
+                }
+              />
+            </Tooltip>
+
+            {hasDedicatedGamesGroup &&
+              effectiveGamesMode === 'follow_group' && (
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{ flex: 1, minWidth: 220 }}
+                >
+                  {t('rules.page.appRouting.followGroupHint', {
+                    group: effectiveGamesGroup,
+                  })}
+                </Typography>
+              )}
+
+            <Button
+              size="small"
+              variant={showAdvancedSettings ? 'contained' : 'outlined'}
+              color={showAdvancedSettings ? 'primary' : 'inherit'}
+              startIcon={<TuneRounded />}
+              onClick={() => setShowAdvancedSettings((v) => !v)}
+              sx={{ ml: 'auto' }}
+            >
+              {t('rules.page.appRouting.advancedSettings')}
+            </Button>
+          </Box>
+
+          <Collapse in={showAdvancedSettings}>
+            <Divider sx={{ my: 0.5 }} />
+            <Box
+              sx={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 1,
+                pt: 0.5,
+              }}
+            >
               <Box
                 sx={{
                   display: 'flex',
-                  flexDirection: 'column',
-                  gap: 1,
-                  pt: 0.5,
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  gap: 1.5,
                 }}
               >
+                <FormControlLabel
+                  sx={{ m: 0, gap: 1 }}
+                  control={
+                    <Switch
+                      size="small"
+                      checked={routingState.settings.matchMode === 'path'}
+                      onChange={(e) => {
+                        const matchMode = e.target.checked ? 'path' : 'process'
+                        updateAndPersist((prev) => ({
+                          ...prev,
+                          settings: { ...prev.settings, matchMode },
+                        }))
+                      }}
+                    />
+                  }
+                  label={
+                    <Typography variant="body2">
+                      {t('rules.page.appRouting.advanced.matchByFolder')}
+                    </Typography>
+                  }
+                />
+
+                {routingState.settings.generalMode === 'whitelist' && (
+                  <FormControlLabel
+                    sx={{ m: 0, gap: 1 }}
+                    control={
+                      <Switch
+                        size="small"
+                        checked={routingState.settings.strictGeneralWhitelist}
+                        onChange={(e) => {
+                          const checked = e.target.checked
+                          updateAndPersist((prev) => ({
+                            ...prev,
+                            settings: {
+                              ...prev.settings,
+                              strictGeneralWhitelist: checked,
+                            },
+                          }))
+                        }}
+                      />
+                    }
+                    label={
+                      <Tooltip
+                        title={t(
+                          'rules.page.appRouting.advanced.strictGeneralHint',
+                        )}
+                      >
+                        <Typography variant="body2">
+                          {t('rules.page.appRouting.advanced.strictGeneral')}
+                        </Typography>
+                      </Tooltip>
+                    }
+                  />
+                )}
+
+                <FormControlLabel
+                  sx={{ m: 0, gap: 1 }}
+                  control={
+                    <Switch
+                      size="small"
+                      checked={routingState.settings.steamDownloadsDirect}
+                      onChange={(e) => {
+                        const checked = e.target.checked
+                        updateAndPersist((prev) => ({
+                          ...prev,
+                          settings: {
+                            ...prev.settings,
+                            steamDownloadsDirect: checked,
+                          },
+                        }))
+                      }}
+                    />
+                  }
+                  label={
+                    <Typography variant="body2">
+                      {t('rules.page.appRouting.advanced.steamDownloadsDirect')}
+                    </Typography>
+                  }
+                />
+
+                <FormControlLabel
+                  sx={{ m: 0, gap: 1 }}
+                  control={
+                    <Switch
+                      size="small"
+                      checked={routingState.settings.useOnlineGamesProvider}
+                      onChange={(e) => {
+                        const checked = e.target.checked
+                        updateAndPersist((prev) => ({
+                          ...prev,
+                          settings: {
+                            ...prev.settings,
+                            useOnlineGamesProvider: checked,
+                          },
+                        }))
+                      }}
+                    />
+                  }
+                  label={
+                    <Typography variant="body2">
+                      {t('rules.page.appRouting.advanced.onlineGamesProvider')}
+                    </Typography>
+                  }
+                />
+
+                <FormControlLabel
+                  sx={{ m: 0, gap: 1 }}
+                  control={
+                    <Switch
+                      size="small"
+                      checked={routingState.settings.gameDnsHygiene}
+                      onChange={(e) => {
+                        const checked = e.target.checked
+                        updateAndPersist((prev) => ({
+                          ...prev,
+                          settings: {
+                            ...prev.settings,
+                            gameDnsHygiene: checked,
+                          },
+                        }))
+                      }}
+                    />
+                  }
+                  label={
+                    <Typography variant="body2">
+                      {t('rules.page.appRouting.advanced.gameDnsHygiene')}
+                    </Typography>
+                  }
+                />
+              </Box>
+
+              {topology && (
                 <Box
                   sx={{
                     display: 'flex',
@@ -1217,1117 +1357,964 @@ export const AppRoutingDialog = ({
                     gap: 1.5,
                   }}
                 >
-                  <FormControlLabel
-                    control={
-                      <Switch
-                        size="small"
-                        checked={routingState.settings.matchMode === 'path'}
-                        onChange={(e) => {
-                          const matchMode = e.target.checked
-                            ? 'path'
-                            : 'process'
-                          updateAndPersist((prev) => ({
-                            ...prev,
-                            settings: { ...prev.settings, matchMode },
-                          }))
-                        }}
-                      />
-                    }
-                    label={
-                      <Typography variant="body2">
-                        {t('rules.page.appRouting.advanced.matchByFolder')}
-                      </Typography>
-                    }
-                  />
-
-                  {routingState.settings.generalMode === 'whitelist' && (
-                    <FormControlLabel
-                      control={
-                        <Switch
-                          size="small"
-                          checked={routingState.settings.strictGeneralWhitelist}
-                          onChange={(e) => {
-                            const checked = e.target.checked
-                            updateAndPersist((prev) => ({
-                              ...prev,
-                              settings: {
-                                ...prev.settings,
-                                strictGeneralWhitelist: checked,
-                              },
-                            }))
-                          }}
-                        />
-                      }
-                      label={
-                        <Tooltip
-                          title={t(
-                            'rules.page.appRouting.advanced.strictGeneralHint',
-                          )}
-                        >
-                          <Typography variant="body2">
-                            {t('rules.page.appRouting.advanced.strictGeneral')}
-                          </Typography>
-                        </Tooltip>
-                      }
-                    />
-                  )}
-
-                  <FormControlLabel
-                    control={
-                      <Switch
-                        size="small"
-                        checked={routingState.settings.steamDownloadsDirect}
-                        onChange={(e) => {
-                          const checked = e.target.checked
-                          updateAndPersist((prev) => ({
-                            ...prev,
-                            settings: {
-                              ...prev.settings,
-                              steamDownloadsDirect: checked,
-                            },
-                          }))
-                        }}
-                      />
-                    }
-                    label={
-                      <Typography variant="body2">
-                        {t(
-                          'rules.page.appRouting.advanced.steamDownloadsDirect',
-                        )}
-                      </Typography>
-                    }
-                  />
-
-                  <FormControlLabel
-                    control={
-                      <Switch
-                        size="small"
-                        checked={routingState.settings.useOnlineGamesProvider}
-                        onChange={(e) => {
-                          const checked = e.target.checked
-                          updateAndPersist((prev) => ({
-                            ...prev,
-                            settings: {
-                              ...prev.settings,
-                              useOnlineGamesProvider: checked,
-                            },
-                          }))
-                        }}
-                      />
-                    }
-                    label={
-                      <Typography variant="body2">
-                        {t(
-                          'rules.page.appRouting.advanced.onlineGamesProvider',
-                        )}
-                      </Typography>
-                    }
-                  />
-
-                  <FormControlLabel
-                    control={
-                      <Switch
-                        size="small"
-                        checked={routingState.settings.gameDnsHygiene}
-                        onChange={(e) => {
-                          const checked = e.target.checked
-                          updateAndPersist((prev) => ({
-                            ...prev,
-                            settings: {
-                              ...prev.settings,
-                              gameDnsHygiene: checked,
-                            },
-                          }))
-                        }}
-                      />
-                    }
-                    label={
-                      <Typography variant="body2">
-                        {t('rules.page.appRouting.advanced.gameDnsHygiene')}
-                      </Typography>
-                    }
-                  />
-                </Box>
-
-                {topology && (
                   <Box
-                    sx={{
-                      display: 'flex',
-                      flexWrap: 'wrap',
-                      alignItems: 'center',
-                      gap: 1.5,
-                    }}
+                    sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}
                   >
-                    <Box
-                      sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}
+                    <Typography variant="caption" color="text.secondary">
+                      {t('rules.page.appRouting.advanced.mainGroupLabel')}
+                    </Typography>
+                    <Select
+                      size="small"
+                      value={routingState.settings.mainGroup || ''}
+                      displayEmpty
+                      onChange={(e) => {
+                        const val = e.target.value
+                        updateAndPersist((prev) => ({
+                          ...prev,
+                          settings: { ...prev.settings, mainGroup: val },
+                        }))
+                      }}
+                      sx={{ minWidth: 155 }}
                     >
-                      <Typography variant="caption" color="text.secondary">
-                        {t('rules.page.appRouting.advanced.mainGroupLabel')}
-                      </Typography>
-                      <Select
-                        size="small"
-                        value={routingState.settings.mainGroup || ''}
-                        displayEmpty
-                        onChange={(e) => {
-                          const val = e.target.value
-                          updateAndPersist((prev) => ({
-                            ...prev,
-                            settings: { ...prev.settings, mainGroup: val },
-                          }))
-                        }}
-                        sx={{ minWidth: 155 }}
-                      >
-                        <MenuItem value="">
-                          {t('rules.page.appRouting.advanced.autoGroup', {
-                            group: topology.mainGroup,
-                          })}
+                      <MenuItem value="">
+                        {t('rules.page.appRouting.advanced.autoGroup', {
+                          group: topology.mainGroup,
+                        })}
+                      </MenuItem>
+                      {topology.selectableGroups.map((g) => (
+                        <MenuItem key={g} value={g}>
+                          {g}
                         </MenuItem>
-                        {topology.selectableGroups.map((g) => (
-                          <MenuItem key={g} value={g}>
-                            {g}
-                          </MenuItem>
-                        ))}
-                      </Select>
-                    </Box>
-
-                    <Box
-                      sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}
-                    >
-                      <Typography variant="caption" color="text.secondary">
-                        {t('rules.page.appRouting.advanced.gamesGroupLabel')}
-                      </Typography>
-                      <Select
-                        size="small"
-                        value={routingState.settings.gamesGroup || ''}
-                        displayEmpty
-                        onChange={(e) => {
-                          const val = e.target.value
-                          updateAndPersist((prev) => ({
-                            ...prev,
-                            settings: { ...prev.settings, gamesGroup: val },
-                          }))
-                        }}
-                        sx={{ minWidth: 155 }}
-                      >
-                        <MenuItem value="">
-                          {t('rules.page.appRouting.advanced.autoGroup', {
-                            group: topology.gamesGroup,
-                          })}
-                        </MenuItem>
-                        {topology.selectableGroups.map((g) => (
-                          <MenuItem key={g} value={g}>
-                            {g}
-                          </MenuItem>
-                        ))}
-                      </Select>
-                    </Box>
-
-                    {topology.detectedServices.length > 0 && (
-                      <Box
-                        sx={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 0.5,
-                          flexWrap: 'wrap',
-                        }}
-                      >
-                        <Typography variant="caption" color="text.secondary">
-                          {t(
-                            'rules.page.appRouting.advanced.independentServices',
-                          )}
-                        </Typography>
-                        {topology.selectableGroups
-                          .filter(
-                            (g) =>
-                              g !==
-                                (routingState.settings.mainGroup ||
-                                  topology.mainGroup) &&
-                              g !==
-                                (routingState.settings.gamesGroup ||
-                                  topology.gamesGroup),
-                          )
-                          .map((svc) => {
-                            const activeList = routingState.settings
-                              .keepServicesCustom
-                              ? routingState.settings.keepServices
-                              : topology.detectedServices
-                            const isKept = activeList.includes(svc)
-                            return (
-                              <Chip
-                                key={svc}
-                                size="small"
-                                label={svc}
-                                color={isKept ? 'primary' : 'default'}
-                                variant={isKept ? 'filled' : 'outlined'}
-                                clickable
-                                onClick={() => {
-                                  updateAndPersist((prev) => {
-                                    const base = prev.settings
-                                      .keepServicesCustom
-                                      ? prev.settings.keepServices
-                                      : topology.detectedServices
-                                    const next = base.includes(svc)
-                                      ? base.filter((s) => s !== svc)
-                                      : [...base, svc]
-                                    return {
-                                      ...prev,
-                                      settings: {
-                                        ...prev.settings,
-                                        keepServicesCustom: true,
-                                        keepServices: next,
-                                      },
-                                    }
-                                  })
-                                }}
-                              />
-                            )
-                          })}
-                      </Box>
-                    )}
+                      ))}
+                    </Select>
                   </Box>
-                )}
 
+                  <Box
+                    sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}
+                  >
+                    <Typography variant="caption" color="text.secondary">
+                      {t('rules.page.appRouting.advanced.gamesGroupLabel')}
+                    </Typography>
+                    <Select
+                      size="small"
+                      value={routingState.settings.gamesGroup || ''}
+                      displayEmpty
+                      onChange={(e) => {
+                        const val = e.target.value
+                        updateAndPersist((prev) => ({
+                          ...prev,
+                          settings: { ...prev.settings, gamesGroup: val },
+                        }))
+                      }}
+                      sx={{ minWidth: 155 }}
+                    >
+                      <MenuItem value="">
+                        {t('rules.page.appRouting.advanced.autoGroup', {
+                          group: topology.gamesGroup,
+                        })}
+                      </MenuItem>
+                      {topology.selectableGroups.map((g) => (
+                        <MenuItem key={g} value={g}>
+                          {g}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </Box>
+
+                  {topology.detectedServices.length > 0 && (
+                    <Box
+                      sx={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 0.5,
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <Typography variant="caption" color="text.secondary">
+                        {t(
+                          'rules.page.appRouting.advanced.independentServices',
+                        )}
+                      </Typography>
+                      {topology.selectableGroups
+                        .filter(
+                          (g) =>
+                            g !==
+                              (routingState.settings.mainGroup ||
+                                topology.mainGroup) &&
+                            g !==
+                              (routingState.settings.gamesGroup ||
+                                topology.gamesGroup),
+                        )
+                        .map((svc) => {
+                          const activeList = routingState.settings
+                            .keepServicesCustom
+                            ? routingState.settings.keepServices
+                            : topology.detectedServices
+                          const isKept = activeList.includes(svc)
+                          return (
+                            <Chip
+                              key={svc}
+                              size="small"
+                              label={svc}
+                              color={isKept ? 'primary' : 'default'}
+                              variant={isKept ? 'filled' : 'outlined'}
+                              clickable
+                              onClick={() => {
+                                updateAndPersist((prev) => {
+                                  const base = prev.settings.keepServicesCustom
+                                    ? prev.settings.keepServices
+                                    : topology.detectedServices
+                                  const next = base.includes(svc)
+                                    ? base.filter((s) => s !== svc)
+                                    : [...base, svc]
+                                  return {
+                                    ...prev,
+                                    settings: {
+                                      ...prev.settings,
+                                      keepServicesCustom: true,
+                                      keepServices: next,
+                                    },
+                                  }
+                                })
+                              }}
+                            />
+                          )
+                        })}
+                    </Box>
+                  )}
+                </Box>
+              )}
+
+              <Box
+                sx={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  gap: 0.75,
+                }}
+              >
+                <Typography variant="caption" color="text.secondary">
+                  {t('rules.page.appRouting.advanced.customGameFolders')}
+                </Typography>
+                {(routingState.settings.customGameFolders ?? []).map(
+                  (folder) => (
+                    <Chip
+                      key={folder}
+                      size="small"
+                      label={folder}
+                      onDelete={() => {
+                        updateAndPersist((prev) => ({
+                          ...prev,
+                          settings: {
+                            ...prev.settings,
+                            customGameFolders: (
+                              prev.settings.customGameFolders ?? []
+                            ).filter((f) => f !== folder),
+                          },
+                        }))
+                      }}
+                    />
+                  ),
+                )}
+                <TextField
+                  size="small"
+                  value={customFolderInput}
+                  onChange={(e) => setCustomFolderInput(e.target.value)}
+                  placeholder={t(
+                    'rules.page.appRouting.advanced.customFolderPlaceholder',
+                  )}
+                  sx={{ width: 220 }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      const val = customFolderInput.trim()
+                      if (val) {
+                        updateAndPersist((prev) => ({
+                          ...prev,
+                          settings: {
+                            ...prev.settings,
+                            customGameFolders: Array.from(
+                              new Set([
+                                ...(prev.settings.customGameFolders ?? []),
+                                val,
+                              ]),
+                            ),
+                          },
+                        }))
+                        setCustomFolderInput('')
+                      }
+                    }
+                  }}
+                />
+                <Button
+                  size="small"
+                  variant="outlined"
+                  onClick={() => {
+                    const val = customFolderInput.trim()
+                    if (!val) return
+                    updateAndPersist((prev) => ({
+                      ...prev,
+                      settings: {
+                        ...prev.settings,
+                        customGameFolders: Array.from(
+                          new Set([
+                            ...(prev.settings.customGameFolders ?? []),
+                            val,
+                          ]),
+                        ),
+                      },
+                    }))
+                    setCustomFolderInput('')
+                  }}
+                >
+                  {t('rules.page.appRouting.advanced.addFolderBtn')}
+                </Button>
+              </Box>
+            </Box>
+          </Collapse>
+        </Box>
+
+        {/* Main 2-column workspace with equal 50/50 split and independent nested scroll */}
+        <Box
+          sx={{
+            flex: 1,
+            minHeight: 0,
+            overflow: 'hidden',
+            display: 'grid',
+            gridTemplateColumns: {
+              xs: '1fr',
+              md: 'minmax(0, 1fr) minmax(0, 1fr)',
+            },
+            gridTemplateRows: {
+              xs: 'minmax(0, 1fr) minmax(0, 1fr)',
+              md: 'minmax(0, 1fr)',
+            },
+            gap: 1.5,
+          }}
+        >
+          {/* Left Column: Catalog & Detected PC Software */}
+          <Box
+            sx={{
+              display: 'flex',
+              flexDirection: 'column',
+              bgcolor: 'var(--inset-background-color, action.hover)',
+              borderRadius: '16px',
+              overflow: 'hidden',
+              minHeight: 0,
+              height: '100%',
+            }}
+          >
+            <Box
+              sx={{
+                flexShrink: 0,
+                p: 1.25,
+                borderBottom:
+                  '1px solid var(--card-divider-color, var(--divider-color))',
+              }}
+            >
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                <TextField
+                  fullWidth
+                  size="small"
+                  value={searchText}
+                  onChange={(e) => {
+                    setSearchText(e.target.value)
+                    setVisibleLimit(120)
+                  }}
+                  placeholder={t('rules.page.appRouting.searchPlaceholder')}
+                  slotProps={{
+                    input: {
+                      startAdornment: (
+                        <InputAdornment position="start">
+                          <SearchRounded fontSize="small" />
+                        </InputAdornment>
+                      ),
+                    },
+                  }}
+                />
+                <Tooltip
+                  title={t('rules.page.appRouting.addCustomSourceTooltip')}
+                >
+                  <IconButton
+                    size="small"
+                    color={showCustomSourceBox ? 'primary' : 'default'}
+                    onClick={() => setShowCustomSourceBox((v) => !v)}
+                  >
+                    <LinkRounded fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+              </Stack>
+
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mt: 1 }}>
+                {CATEGORY_IDS.map((catId) => (
+                  <Chip
+                    key={catId}
+                    label={t(`rules.page.appRouting.categories.${catId}`)}
+                    size="small"
+                    clickable
+                    color={activeCategory === catId ? 'primary' : 'default'}
+                    variant={activeCategory === catId ? 'filled' : 'outlined'}
+                    onClick={() => {
+                      setActiveCategory(catId)
+                      setVisibleLimit(120)
+                    }}
+                  />
+                ))}
+                <Chip
+                  label={`${allCatalogCards.length}`}
+                  size="small"
+                  variant="outlined"
+                  sx={{ ml: 'auto', opacity: 0.75 }}
+                />
+              </Box>
+
+              <Collapse in={showCustomSourceBox}>
                 <Box
                   sx={{
+                    mt: 1,
+                    p: 1,
+                    borderRadius: 1.5,
+                    bgcolor: 'action.hover',
                     display: 'flex',
-                    flexWrap: 'wrap',
-                    alignItems: 'center',
+                    flexDirection: 'column',
                     gap: 0.75,
                   }}
                 >
-                  <Typography variant="caption" color="text.secondary">
-                    {t('rules.page.appRouting.advanced.customGameFolders')}
-                  </Typography>
-                  {(routingState.settings.customGameFolders ?? []).map(
-                    (folder) => (
-                      <Chip
-                        key={folder}
-                        size="small"
-                        label={folder}
-                        onDelete={() => {
-                          updateAndPersist((prev) => ({
-                            ...prev,
-                            settings: {
-                              ...prev.settings,
-                              customGameFolders: (
-                                prev.settings.customGameFolders ?? []
-                              ).filter((f) => f !== folder),
-                            },
-                          }))
-                        }}
-                      />
-                    ),
+                  <Stack direction="row" spacing={0.75}>
+                    <TextField
+                      size="small"
+                      value={customSrcName}
+                      onChange={(e) => setCustomSrcName(e.target.value)}
+                      placeholder={t(
+                        'rules.page.appRouting.customSourceNamePlaceholder',
+                      )}
+                      sx={{ width: 150 }}
+                    />
+                    <TextField
+                      size="small"
+                      fullWidth
+                      value={customSrcUrl}
+                      onChange={(e) => setCustomSrcUrl(e.target.value)}
+                      placeholder="https://github.com/.../games.yaml"
+                    />
+                    <Button
+                      size="small"
+                      variant="contained"
+                      onClick={handleAddCustomSource}
+                    >
+                      {t('rules.page.appRouting.ok')}
+                    </Button>
+                  </Stack>
+                  {customSources.length > 0 && (
+                    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                      {customSources.map((src) => (
+                        <Chip
+                          key={src.id}
+                          size="small"
+                          label={src.name}
+                          onDelete={() => handleRemoveCustomSource(src.id)}
+                        />
+                      ))}
+                    </Box>
                   )}
-                  <TextField
-                    size="small"
-                    value={customFolderInput}
-                    onChange={(e) => setCustomFolderInput(e.target.value)}
-                    placeholder={t(
-                      'rules.page.appRouting.advanced.customFolderPlaceholder',
-                    )}
-                    sx={{ width: 220 }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        const val = customFolderInput.trim()
-                        if (val) {
-                          updateAndPersist((prev) => ({
-                            ...prev,
-                            settings: {
-                              ...prev.settings,
-                              customGameFolders: Array.from(
-                                new Set([
-                                  ...(prev.settings.customGameFolders ?? []),
-                                  val,
-                                ]),
-                              ),
-                            },
-                          }))
-                          setCustomFolderInput('')
-                        }
-                      }
-                    }}
-                  />
+                </Box>
+              </Collapse>
+            </Box>
+
+            <Box
+              sx={{
+                flex: 1,
+                minHeight: 0,
+                overflowY: 'auto',
+                p: 1,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 1,
+              }}
+            >
+              {visibleCards.length === 0 ? (
+                <Box sx={{ p: 3, textAlign: 'center' }}>
+                  <Typography
+                    variant="body2"
+                    color="text.secondary"
+                    sx={{ mb: 1.25 }}
+                  >
+                    {t('rules.page.appRouting.emptySearch')}
+                  </Typography>
                   <Button
                     size="small"
                     variant="outlined"
-                    onClick={() => {
-                      const val = customFolderInput.trim()
-                      if (!val) return
-                      updateAndPersist((prev) => ({
-                        ...prev,
-                        settings: {
-                          ...prev.settings,
-                          customGameFolders: Array.from(
-                            new Set([
-                              ...(prev.settings.customGameFolders ?? []),
-                              val,
-                            ]),
-                          ),
-                        },
-                      }))
-                      setCustomFolderInput('')
-                    }}
+                    startIcon={<FolderOpenRounded />}
+                    onClick={() => setScannerOpen(true)}
                   >
-                    {t('rules.page.appRouting.advanced.addFolderBtn')}
+                    {t('rules.page.appRouting.pickFolderOnPc')}
                   </Button>
                 </Box>
-              </Box>
-            </Collapse>
+              ) : (
+                <>
+                  {visibleCards.map((card) => (
+                    <Box
+                      key={card.key}
+                      sx={(theme) => ({
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 1.25,
+                        p: 1.25,
+                        borderRadius: '8px',
+                        bgcolor: card.added
+                          ? alpha(theme.palette.primary.main, 0.14)
+                          : 'var(--card-background-color, background.paper)',
+                        transition: 'none',
+                        '&:hover': {
+                          bgcolor: card.added
+                            ? alpha(theme.palette.primary.main, 0.2)
+                            : alpha(theme.palette.text.primary, 0.05),
+                        },
+                        flexShrink: 0,
+                      })}
+                    >
+                      <AppAvatar
+                        name={card.name}
+                        category={card.category}
+                        localDataUrl={localIcons[card.key]}
+                        media={card.media}
+                      />
+
+                      <Box sx={{ minWidth: 0, flex: 1 }}>
+                        <Box
+                          sx={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 0.75,
+                            flexWrap: 'wrap',
+                          }}
+                        >
+                          <Typography variant="subtitle2" noWrap>
+                            {card.name}
+                          </Typography>
+                          {card.running && (
+                            <Chip
+                              label={t('rules.page.appRouting.badges.running')}
+                              size="small"
+                              color="success"
+                              variant="outlined"
+                            />
+                          )}
+                          {!card.running && card.installed && (
+                            <Chip
+                              label={t(
+                                'rules.page.appRouting.badges.installed',
+                              )}
+                              size="small"
+                              color="info"
+                              variant="outlined"
+                            />
+                          )}
+                        </Box>
+                        <Typography
+                          variant="caption"
+                          color="text.secondary"
+                          noWrap
+                          sx={{ display: 'block' }}
+                        >
+                          {card.subtitle}
+                        </Typography>
+                      </Box>
+
+                      {card.added ? (
+                        <Chip
+                          icon={<CheckCircleOutlineRounded />}
+                          label={t('rules.page.appRouting.badges.added')}
+                          size="small"
+                          color="primary"
+                          variant="outlined"
+                          sx={{ flexShrink: 0 }}
+                        />
+                      ) : (
+                        <Button
+                          size="small"
+                          variant="contained"
+                          color="primary"
+                          disabled={addingCardKey === card.key}
+                          startIcon={
+                            addingCardKey === card.key ? (
+                              <CircularProgress size={14} color="inherit" />
+                            ) : (
+                              <AddRounded />
+                            )
+                          }
+                          onClick={() => void handleAddCard(card)}
+                          sx={{ flexShrink: 0 }}
+                        >
+                          {t('rules.page.appRouting.addButton')}
+                        </Button>
+                      )}
+                    </Box>
+                  ))}
+
+                  {allCatalogCards.length > visibleCards.length && (
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      onClick={() => setVisibleLimit((v) => v + 120)}
+                      sx={{ flexShrink: 0, mt: 0.5 }}
+                    >
+                      {t('rules.page.appRouting.showMore', {
+                        count: allCatalogCards.length - visibleCards.length,
+                      })}
+                    </Button>
+                  )}
+                </>
+              )}
+            </Box>
           </Box>
 
-          {/* Main 2-column workspace with equal 50/50 split and independent nested scroll */}
+          {/* Right Column: Active Blocks, Diagnostics, Custom Rules */}
           <Box
             sx={{
-              flex: 1,
-              minHeight: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              bgcolor: 'var(--inset-background-color, action.hover)',
+              borderRadius: '16px',
               overflow: 'hidden',
-              display: 'grid',
-              gridTemplateColumns: {
-                xs: '1fr',
-                md: 'minmax(0, 1fr) minmax(0, 1fr)',
-              },
-              gridTemplateRows: {
-                xs: 'minmax(0, 1fr) minmax(0, 1fr)',
-                md: 'minmax(0, 1fr)',
-              },
-              gap: 1.5,
+              minHeight: 0,
+              height: '100%',
             }}
           >
-            {/* Left Column: Catalog & Detected PC Software */}
             <Box
               sx={{
+                flexShrink: 0,
+                p: 1.25,
+                borderBottom:
+                  '1px solid var(--card-divider-color, var(--divider-color))',
                 display: 'flex',
-                flexDirection: 'column',
-                bgcolor: 'var(--inset-background-color, action.hover)',
-                borderRadius: '16px',
-                overflow: 'hidden',
-                minHeight: 0,
-                height: '100%',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: 1,
               }}
             >
+              <Typography variant="subtitle2">
+                {t('rules.page.appRouting.configuredApps', {
+                  count: routingState.prependBlocks.length,
+                })}
+              </Typography>
+              <Stack direction="row" spacing={0.75}>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<SportsEsportsRounded />}
+                  onClick={handleApplyStarterPreset}
+                >
+                  {t('rules.page.appRouting.starterPack')}
+                </Button>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<AddRounded />}
+                  onClick={() => setShowCustomForm((prev) => !prev)}
+                >
+                  {t('rules.page.appRouting.customRule')}
+                </Button>
+                <Tooltip title={t('rules.page.appRouting.showYamlTooltip')}>
+                  <IconButton
+                    size="small"
+                    color={showYamlPreview ? 'primary' : 'default'}
+                    onClick={() => setShowYamlPreview((prev) => !prev)}
+                  >
+                    <CodeRounded fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+              </Stack>
+            </Box>
+
+            <Collapse in={showCustomForm} sx={{ flexShrink: 0 }}>
               <Box
                 sx={{
-                  flexShrink: 0,
                   p: 1.25,
-                  borderBottom:
-                    '1px solid var(--card-divider-color, var(--divider-color))',
-                }}
-              >
-                <Stack
-                  direction="row"
-                  spacing={1}
-                  sx={{ alignItems: 'center' }}
-                >
-                  <TextField
-                    fullWidth
-                    size="small"
-                    value={searchText}
-                    onChange={(e) => {
-                      setSearchText(e.target.value)
-                      setVisibleLimit(120)
-                    }}
-                    placeholder={t('rules.page.appRouting.searchPlaceholder')}
-                    slotProps={{
-                      input: {
-                        startAdornment: (
-                          <InputAdornment position="start">
-                            <SearchRounded fontSize="small" />
-                          </InputAdornment>
-                        ),
-                      },
-                    }}
-                  />
-                  <Tooltip
-                    title={t('rules.page.appRouting.addCustomSourceTooltip')}
-                  >
-                    <IconButton
-                      size="small"
-                      color={showCustomSourceBox ? 'primary' : 'default'}
-                      onClick={() => setShowCustomSourceBox((v) => !v)}
-                    >
-                      <LinkRounded fontSize="small" />
-                    </IconButton>
-                  </Tooltip>
-                </Stack>
-
-                <Box
-                  sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mt: 1 }}
-                >
-                  {CATEGORY_IDS.map((catId) => (
-                    <Chip
-                      key={catId}
-                      label={t(`rules.page.appRouting.categories.${catId}`)}
-                      size="small"
-                      clickable
-                      color={activeCategory === catId ? 'primary' : 'default'}
-                      variant={
-                        activeCategory === catId ? 'filled' : 'outlined'
-                      }
-                      onClick={() => {
-                        setActiveCategory(catId)
-                        setVisibleLimit(120)
-                      }}
-                    />
-                  ))}
-                  <Chip
-                    label={`${allCatalogCards.length}`}
-                    size="small"
-                    variant="outlined"
-                    sx={{ ml: 'auto', opacity: 0.75 }}
-                  />
-                </Box>
-
-                <Collapse in={showCustomSourceBox}>
-                  <Box
-                    sx={{
-                      mt: 1,
-                      p: 1,
-                      borderRadius: 1.5,
-                      bgcolor: 'action.hover',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 0.75,
-                    }}
-                  >
-                    <Stack direction="row" spacing={0.75}>
-                      <TextField
-                        size="small"
-                        value={customSrcName}
-                        onChange={(e) => setCustomSrcName(e.target.value)}
-                        placeholder={t(
-                          'rules.page.appRouting.customSourceNamePlaceholder',
-                        )}
-                        sx={{ width: 150 }}
-                      />
-                      <TextField
-                        size="small"
-                        fullWidth
-                        value={customSrcUrl}
-                        onChange={(e) => setCustomSrcUrl(e.target.value)}
-                        placeholder="https://github.com/.../games.yaml"
-                      />
-                      <Button
-                        size="small"
-                        variant="contained"
-                        onClick={handleAddCustomSource}
-                      >
-                        {t('rules.page.appRouting.ok')}
-                      </Button>
-                    </Stack>
-                    {customSources.length > 0 && (
-                      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-                        {customSources.map((src) => (
-                          <Chip
-                            key={src.id}
-                            size="small"
-                            label={src.name}
-                            onDelete={() => handleRemoveCustomSource(src.id)}
-                          />
-                        ))}
-                      </Box>
-                    )}
-                  </Box>
-                </Collapse>
-              </Box>
-
-              <Box
-                sx={{
-                  flex: 1,
-                  minHeight: 0,
-                  overflowY: 'auto',
-                  p: 1,
+                  borderBottom: '1px solid',
+                  borderColor: 'divider',
+                  bgcolor: 'action.hover',
                   display: 'flex',
                   flexDirection: 'column',
                   gap: 1,
                 }}
               >
-                {visibleCards.length === 0 ? (
-                  <Box sx={{ p: 3, textAlign: 'center' }}>
-                    <Typography
-                      variant="body2"
-                      color="text.secondary"
-                      sx={{ mb: 1.25 }}
-                    >
-                      {t('rules.page.appRouting.emptySearch')}
-                    </Typography>
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      startIcon={<FolderOpenRounded />}
-                      onClick={() => setScannerOpen(true)}
-                    >
-                      {t('rules.page.appRouting.pickFolderOnPc')}
-                    </Button>
-                  </Box>
-                ) : (
-                  <>
-                    {visibleCards.map((card) => (
-                      <Box
-                        key={card.key}
-                        sx={(theme) => ({
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: 1.25,
-                          p: 1.25,
-                          borderRadius: '8px',
-                          bgcolor: card.added
-                            ? alpha(theme.palette.primary.main, 0.14)
-                            : 'var(--card-background-color, background.paper)',
-                          transition: 'none',
-                          '&:hover': {
-                            bgcolor: card.added
-                              ? alpha(theme.palette.primary.main, 0.2)
-                              : alpha(theme.palette.text.primary, 0.05),
-                          },
-                          flexShrink: 0,
-                        })}
-                      >
-                        <AppAvatar
-                          name={card.name}
-                          category={card.category}
-                          localDataUrl={localIcons[card.key]}
-                          media={card.media}
-                        />
-
-                        <Box sx={{ minWidth: 0, flex: 1 }}>
-                          <Box
-                            sx={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: 0.75,
-                              flexWrap: 'wrap',
-                            }}
-                          >
-                            <Typography variant="subtitle2" noWrap>
-                              {card.name}
-                            </Typography>
-                            {card.running && (
-                              <Chip
-                                label={t('rules.page.appRouting.badges.running')}
-                                size="small"
-                                color="success"
-                                variant="outlined"
-                              />
-                            )}
-                            {!card.running && card.installed && (
-                              <Chip
-                                label={t(
-                                  'rules.page.appRouting.badges.installed',
-                                )}
-                                size="small"
-                                color="info"
-                                variant="outlined"
-                              />
-                            )}
-                          </Box>
-                          <Typography
-                            variant="caption"
-                            color="text.secondary"
-                            noWrap
-                            sx={{ display: 'block' }}
-                          >
-                            {card.subtitle}
-                          </Typography>
-                        </Box>
-
-                        {card.added ? (
-                          <Chip
-                            icon={<CheckCircleOutlineRounded />}
-                            label={t('rules.page.appRouting.badges.added')}
-                            size="small"
-                            color="primary"
-                            variant="outlined"
-                            sx={{ flexShrink: 0 }}
-                          />
-                        ) : (
-                          <Button
-                            size="small"
-                            variant="contained"
-                            color="primary"
-                            disabled={addingCardKey === card.key}
-                            startIcon={
-                              addingCardKey === card.key ? (
-                                <CircularProgress size={14} color="inherit" />
-                              ) : (
-                                <AddRounded />
-                              )
-                            }
-                            onClick={() => void handleAddCard(card)}
-                            sx={{ flexShrink: 0 }}
-                          >
-                            {t('rules.page.appRouting.addButton')}
-                          </Button>
-                        )}
-                      </Box>
+                <Stack direction="row" spacing={1}>
+                  <Select
+                    size="small"
+                    value={customRuleType}
+                    onChange={(e) => setCustomRuleType(e.target.value)}
+                    sx={{ minWidth: 185 }}
+                  >
+                    {CUSTOM_RULE_TYPES.map((rt) => (
+                      <MenuItem key={rt} value={rt}>
+                        {rt}
+                      </MenuItem>
                     ))}
-
-                    {allCatalogCards.length > visibleCards.length && (
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        onClick={() => setVisibleLimit((v) => v + 120)}
-                        sx={{ flexShrink: 0, mt: 0.5 }}
-                      >
-                        {t('rules.page.appRouting.showMore', {
-                          count: allCatalogCards.length - visibleCards.length,
-                        })}
-                      </Button>
+                  </Select>
+                  <TextField
+                    size="small"
+                    fullWidth
+                    value={customRuleValue}
+                    onChange={(e) => setCustomRuleValue(e.target.value)}
+                    placeholder={
+                      customRuleType === 'PROCESS-NAME'
+                        ? 'game.exe'
+                        : customRuleType === 'GEOSITE'
+                          ? 'discord'
+                          : 'example.com'
+                    }
+                  />
+                </Stack>
+                <Stack direction="row" spacing={1}>
+                  <TextField
+                    size="small"
+                    fullWidth
+                    value={customRuleName}
+                    onChange={(e) => setCustomRuleName(e.target.value)}
+                    placeholder={t(
+                      'rules.page.appRouting.blockNamePlaceholder',
                     )}
-                  </>
-                )}
+                  />
+                  <Select
+                    size="small"
+                    value={safeCustomRuleTarget}
+                    onChange={(e) => setCustomRuleTarget(e.target.value)}
+                    sx={{ minWidth: 140 }}
+                  >
+                    {targetOptions.map((opt) => (
+                      <MenuItem key={opt} value={opt}>
+                        {opt}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                  <Button
+                    size="small"
+                    variant="contained"
+                    onClick={handleAddCustomRule}
+                  >
+                    {t('rules.page.appRouting.ok')}
+                  </Button>
+                </Stack>
               </Box>
-            </Box>
+            </Collapse>
 
-            {/* Right Column: Active Blocks, Diagnostics, Custom Rules */}
-            <Box
-              sx={{
-                display: 'flex',
-                flexDirection: 'column',
-                bgcolor: 'var(--inset-background-color, action.hover)',
-                borderRadius: '16px',
-                overflow: 'hidden',
-                minHeight: 0,
-                height: '100%',
-              }}
-            >
+            {diagnostics.length > 0 && (
               <Box
                 sx={{
                   flexShrink: 0,
-                  p: 1.25,
-                  borderBottom:
-                    '1px solid var(--card-divider-color, var(--divider-color))',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: 1,
+                  p: 1,
+                  borderBottom: '1px solid',
+                  borderColor: 'divider',
                 }}
               >
-                <Typography variant="subtitle2">
-                  {t('rules.page.appRouting.configuredApps', {
-                    count: routingState.prependBlocks.length,
-                  })}
-                </Typography>
-                <Stack direction="row" spacing={0.75}>
+                {diagnostics.map((issue) => (
+                  <Alert
+                    key={issue.id}
+                    severity="warning"
+                    icon={<WarningAmberRounded fontSize="small" />}
+                    action={
+                      <Button
+                        size="small"
+                        color="inherit"
+                        startIcon={<AutoFixHighRounded />}
+                        onClick={() => {
+                          updateAndPersist((prev) => {
+                            const fixed = issue.fix(
+                              prev.prependBlocks,
+                              prev.appendBlocks,
+                            )
+                            return { ...prev, ...fixed }
+                          })
+                        }}
+                      >
+                        {issue.fixLabel}
+                      </Button>
+                    }
+                    sx={{ py: 0.25, mb: 0.5 }}
+                  >
+                    <Typography variant="caption">{issue.text}</Typography>
+                  </Alert>
+                ))}
+              </Box>
+            )}
+
+            <Box
+              sx={{
+                flex: 1,
+                minHeight: 0,
+                overflowY: 'auto',
+                p: 1,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 1,
+              }}
+            >
+              {showYamlPreview ? (
+                <Box
+                  component="pre"
+                  sx={{
+                    m: 0,
+                    p: 1.25,
+                    borderRadius: '8px',
+                    bgcolor: 'var(--card-background-color, background.paper)',
+                    fontFamily: 'monospace',
+                    fontSize: '12px',
+                    whiteSpace: 'pre-wrap',
+                    wordBreak: 'break-all',
+                  }}
+                >
+                  {previewYaml}
+                </Box>
+              ) : routingState.prependBlocks.length === 0 ? (
+                <Box sx={{ p: 3, textAlign: 'center' }}>
+                  <Typography
+                    variant="body2"
+                    color="text.secondary"
+                    sx={{ mb: 1 }}
+                  >
+                    {t('rules.page.appRouting.emptyList')}
+                  </Typography>
                   <Button
                     size="small"
                     variant="outlined"
                     startIcon={<SportsEsportsRounded />}
                     onClick={handleApplyStarterPreset}
                   >
-                    {t('rules.page.appRouting.starterPack')}
+                    {t('rules.page.appRouting.addStarterPackButton')}
                   </Button>
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    startIcon={<AddRounded />}
-                    onClick={() => setShowCustomForm((prev) => !prev)}
-                  >
-                    {t('rules.page.appRouting.customRule')}
-                  </Button>
-                  <Tooltip title={t('rules.page.appRouting.showYamlTooltip')}>
-                    <IconButton
-                      size="small"
-                      color={showYamlPreview ? 'primary' : 'default'}
-                      onClick={() => setShowYamlPreview((prev) => !prev)}
-                    >
-                      <CodeRounded fontSize="small" />
-                    </IconButton>
-                  </Tooltip>
-                </Stack>
-              </Box>
-
-              <Collapse in={showCustomForm} sx={{ flexShrink: 0 }}>
-                <Box
-                  sx={{
-                    p: 1.25,
-                    borderBottom: '1px solid',
-                    borderColor: 'divider',
-                    bgcolor: 'action.hover',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 1,
-                  }}
-                >
-                  <Stack direction="row" spacing={1}>
-                    <Select
-                      size="small"
-                      value={customRuleType}
-                      onChange={(e) => setCustomRuleType(e.target.value)}
-                      sx={{ minWidth: 185 }}
-                    >
-                      {CUSTOM_RULE_TYPES.map((rt) => (
-                        <MenuItem key={rt} value={rt}>
-                          {rt}
-                        </MenuItem>
-                      ))}
-                    </Select>
-                    <TextField
-                      size="small"
-                      fullWidth
-                      value={customRuleValue}
-                      onChange={(e) => setCustomRuleValue(e.target.value)}
-                      placeholder={
-                        customRuleType === 'PROCESS-NAME'
-                          ? 'game.exe'
-                          : customRuleType === 'GEOSITE'
-                            ? 'discord'
-                            : 'example.com'
-                      }
-                    />
-                  </Stack>
-                  <Stack direction="row" spacing={1}>
-                    <TextField
-                      size="small"
-                      fullWidth
-                      value={customRuleName}
-                      onChange={(e) => setCustomRuleName(e.target.value)}
-                      placeholder={t(
-                        'rules.page.appRouting.blockNamePlaceholder',
-                      )}
-                    />
-                    <Select
-                      size="small"
-                      value={safeCustomRuleTarget}
-                      onChange={(e) => setCustomRuleTarget(e.target.value)}
-                      sx={{ minWidth: 140 }}
-                    >
-                      {targetOptions.map((opt) => (
-                        <MenuItem key={opt} value={opt}>
-                          {opt}
-                        </MenuItem>
-                      ))}
-                    </Select>
-                    <Button
-                      size="small"
-                      variant="contained"
-                      onClick={handleAddCustomRule}
-                    >
-                      {t('rules.page.appRouting.ok')}
-                    </Button>
-                  </Stack>
                 </Box>
-              </Collapse>
-
-              {diagnostics.length > 0 && (
-                <Box
-                  sx={{
-                    flexShrink: 0,
-                    p: 1,
-                    borderBottom: '1px solid',
-                    borderColor: 'divider',
-                  }}
-                >
-                  {diagnostics.map((issue) => (
-                    <Alert
-                      key={issue.id}
-                      severity="warning"
-                      icon={<WarningAmberRounded fontSize="small" />}
-                      action={
-                        <Button
-                          size="small"
-                          color="inherit"
-                          startIcon={<AutoFixHighRounded />}
-                          onClick={() => {
-                            updateAndPersist((prev) => {
-                              const fixed = issue.fix(
-                                prev.prependBlocks,
-                                prev.appendBlocks,
-                              )
-                              return { ...prev, ...fixed }
-                            })
-                          }}
-                        >
-                          {issue.fixLabel}
-                        </Button>
-                      }
-                      sx={{ py: 0.25, mb: 0.5 }}
+              ) : (
+                routingState.prependBlocks.map((block) => {
+                  const expanded = Boolean(expandedBlockIds[block.id])
+                  const media = resolveBlockMedia(
+                    block.sourceId,
+                    block.name,
+                    block.rules.map((r) => r.value),
+                  )
+                  return (
+                    <Box
+                      key={block.id}
+                      sx={{
+                        bgcolor:
+                          'var(--card-background-color, background.paper)',
+                        borderRadius: '8px',
+                        overflow: 'hidden',
+                        flexShrink: 0,
+                      }}
                     >
-                      <Typography variant="caption">{issue.text}</Typography>
-                    </Alert>
-                  ))}
-                </Box>
-              )}
-
-              <Box
-                sx={{
-                  flex: 1,
-                  minHeight: 0,
-                  overflowY: 'auto',
-                  p: 1,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 1,
-                }}
-              >
-                {showYamlPreview ? (
-                  <Box
-                    component="pre"
-                    sx={{
-                      m: 0,
-                      p: 1.25,
-                      borderRadius: '8px',
-                      bgcolor: 'var(--card-background-color, background.paper)',
-                      fontFamily: 'monospace',
-                      fontSize: '12px',
-                      whiteSpace: 'pre-wrap',
-                      wordBreak: 'break-all',
-                    }}
-                  >
-                    {previewYaml}
-                  </Box>
-                ) : routingState.prependBlocks.length === 0 ? (
-                  <Box sx={{ p: 3, textAlign: 'center' }}>
-                    <Typography
-                      variant="body2"
-                      color="text.secondary"
-                      sx={{ mb: 1 }}
-                    >
-                      {t('rules.page.appRouting.emptyList')}
-                    </Typography>
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      startIcon={<SportsEsportsRounded />}
-                      onClick={handleApplyStarterPreset}
-                    >
-                      {t('rules.page.appRouting.addStarterPackButton')}
-                    </Button>
-                  </Box>
-                ) : (
-                  routingState.prependBlocks.map((block) => {
-                    const expanded = Boolean(expandedBlockIds[block.id])
-                    const media = resolveBlockMedia(
-                      block.sourceId,
-                      block.name,
-                      block.rules.map((r) => r.value),
-                    )
-                    return (
                       <Box
-                        key={block.id}
                         sx={{
-                          bgcolor:
-                            'var(--card-background-color, background.paper)',
-                          borderRadius: '8px',
-                          overflow: 'hidden',
-                          flexShrink: 0,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 1,
+                          p: 1,
                         }}
                       >
                         <Box
+                          onClick={() =>
+                            setExpandedBlockIds((prev) => ({
+                              ...prev,
+                              [block.id]: !prev[block.id],
+                            }))
+                          }
                           sx={{
+                            minWidth: 0,
+                            flex: 1,
+                            cursor: 'pointer',
                             display: 'flex',
                             alignItems: 'center',
-                            justifyContent: 'space-between',
                             gap: 1,
-                            p: 1,
                           }}
                         >
-                          <Box
-                            onClick={() =>
-                              setExpandedBlockIds((prev) => ({
-                                ...prev,
-                                [block.id]: !prev[block.id],
-                              }))
-                            }
-                            sx={{
-                              minWidth: 0,
-                              flex: 1,
-                              cursor: 'pointer',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: 1,
-                            }}
-                          >
-                            {expanded ? (
-                              <ExpandLessRounded fontSize="small" />
-                            ) : (
-                              <ExpandMoreRounded fontSize="small" />
-                            )}
-                            <AppAvatar
-                              name={block.name}
-                              category={block.category}
-                              localDataUrl={lookupLocalIconForBlock(block)}
-                              media={media}
-                              isFolder={block.sourceId.startsWith('folder_')}
-                              size={30}
-                            />
-                            <Box sx={{ minWidth: 0 }}>
-                              <Typography variant="subtitle2" noWrap>
-                                {block.name}
-                              </Typography>
-                              <Typography
-                                variant="caption"
-                                color="text.secondary"
-                              >
-                                {t('rules.page.appRouting.rulesCount', {
-                                  count: block.rules.length,
-                                })}
-                              </Typography>
-                            </Box>
+                          {expanded ? (
+                            <ExpandLessRounded fontSize="small" />
+                          ) : (
+                            <ExpandMoreRounded fontSize="small" />
+                          )}
+                          <AppAvatar
+                            name={block.name}
+                            category={block.category}
+                            localDataUrl={lookupLocalIconForBlock(block)}
+                            media={media}
+                            isFolder={block.sourceId.startsWith('folder_')}
+                            size={30}
+                          />
+                          <Box sx={{ minWidth: 0 }}>
+                            <Typography variant="subtitle2" noWrap>
+                              {block.name}
+                            </Typography>
+                            <Typography
+                              variant="caption"
+                              color="text.secondary"
+                            >
+                              {t('rules.page.appRouting.rulesCount', {
+                                count: block.rules.length,
+                              })}
+                            </Typography>
                           </Box>
-
-                          <Stack
-                            direction="row"
-                            spacing={0.5}
-                            sx={{ alignItems: 'center' }}
-                          >
-                            <Select
-                              size="small"
-                              value={block.target}
-                              onChange={(e) =>
-                                handleChangeBlockTarget(
-                                  block.id,
-                                  e.target.value,
-                                )
-                              }
-                              sx={{
-                                minWidth: 115,
-                                height: 30,
-                                fontSize: '0.8rem',
-                              }}
-                            >
-                              {targetOptions.map((opt) => (
-                                <MenuItem key={opt} value={opt}>
-                                  {opt}
-                                </MenuItem>
-                              ))}
-                            </Select>
-                            <IconButton
-                              size="small"
-                              color="error"
-                              onClick={() => handleDeleteBlock(block.id)}
-                            >
-                              <DeleteOutlineRounded fontSize="small" />
-                            </IconButton>
-                          </Stack>
                         </Box>
 
-                        <Collapse in={expanded}>
-                          <Box
+                        <Stack
+                          direction="row"
+                          spacing={0.5}
+                          sx={{ alignItems: 'center' }}
+                        >
+                          <Select
+                            size="small"
+                            value={block.target}
+                            onChange={(e) =>
+                              handleChangeBlockTarget(block.id, e.target.value)
+                            }
                             sx={{
-                              mx: 1,
-                              mb: 1,
-                              p: 1,
-                              borderRadius: '6px',
-                              bgcolor:
-                                'var(--inset-background-color, action.hover)',
-                              display: 'flex',
-                              flexDirection: 'column',
-                              gap: 0.5,
+                              minWidth: 115,
+                              height: 30,
+                              fontSize: '0.8rem',
                             }}
                           >
-                            {block.rules.map((rule) => (
+                            {targetOptions.map((opt) => (
+                              <MenuItem key={opt} value={opt}>
+                                {opt}
+                              </MenuItem>
+                            ))}
+                          </Select>
+                          <IconButton
+                            size="small"
+                            color="error"
+                            onClick={() => handleDeleteBlock(block.id)}
+                          >
+                            <DeleteOutlineRounded fontSize="small" />
+                          </IconButton>
+                        </Stack>
+                      </Box>
+
+                      <Collapse in={expanded}>
+                        <Box
+                          sx={{
+                            mx: 1,
+                            mb: 1,
+                            p: 1,
+                            borderRadius: '6px',
+                            bgcolor:
+                              'var(--inset-background-color, action.hover)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 0.5,
+                          }}
+                        >
+                          {block.rules.map((rule) => (
+                            <Box
+                              key={rule.id}
+                              sx={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: 1,
+                              }}
+                            >
                               <Box
-                                key={rule.id}
                                 sx={{
                                   display: 'flex',
                                   alignItems: 'center',
-                                  justifyContent: 'space-between',
-                                  gap: 1,
+                                  gap: 0.75,
+                                  minWidth: 0,
                                 }}
                               >
-                                <Box
-                                  sx={{
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: 0.75,
-                                    minWidth: 0,
-                                  }}
-                                >
-                                  <Chip
-                                    label={getRoleLabel(rule.role)}
-                                    size="small"
-                                    variant="outlined"
-                                  />
-                                  <Typography
-                                    variant="caption"
-                                    sx={{ fontFamily: 'monospace' }}
-                                    noWrap
-                                  >
-                                    {formatRuleLine(rule)}
-                                  </Typography>
-                                </Box>
-                                <IconButton
+                                <Chip
+                                  label={getRoleLabel(rule.role)}
                                   size="small"
-                                  onClick={() =>
-                                    handleDeleteRule(block.id, rule.id)
-                                  }
+                                  variant="outlined"
+                                />
+                                <Typography
+                                  variant="caption"
+                                  sx={{ fontFamily: 'monospace' }}
+                                  noWrap
                                 >
-                                  <DeleteOutlineRounded fontSize="inherit" />
-                                </IconButton>
+                                  {formatRuleLine(rule)}
+                                </Typography>
                               </Box>
-                            ))}
-                          </Box>
-                        </Collapse>
-                      </Box>
-                    )
-                  })
-                )}
-              </Box>
+                              <IconButton
+                                size="small"
+                                onClick={() =>
+                                  handleDeleteRule(block.id, rule.id)
+                                }
+                              >
+                                <DeleteOutlineRounded fontSize="inherit" />
+                              </IconButton>
+                            </Box>
+                          ))}
+                        </Box>
+                      </Collapse>
+                    </Box>
+                  )
+                })
+              )}
             </Box>
           </Box>
-        </DialogContent>
+        </Box>
+      </DialogContent>
 
-        <Divider
-          sx={{
-            borderColor: 'var(--card-divider-color, var(--divider-color))',
-          }}
-        />
+      <Divider
+        sx={{
+          borderColor: 'var(--card-divider-color, var(--divider-color))',
+        }}
+      />
 
-        <DialogActions
-          sx={{
-            px: 3,
-            py: 2,
-            justifyContent: 'space-between',
-            flexShrink: 0,
-          }}
-        >
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Typography variant="caption" color="text.secondary">
-              {activeLivePreview
-                ? t('rules.page.appRouting.footerSummary', {
-                    user: activeLivePreview.userRuleCount,
-                    system: activeLivePreview.systemRuleCount,
-                    total: activeLivePreview.totalRuleCount,
-                  })
-                : t('rules.page.appRouting.footerSummary', {
-                    user: effectiveBundle.userRuleCount,
-                    system: effectiveBundle.systemRuleCount,
-                    total: effectiveBundle.totalRuleCount,
-                  })}
-            </Typography>
-            {(routingState.enabled ||
-              routingState.appliedPrependLines.length > 0 ||
-              routingState.prependBlocks.length > 0) && (
-              <Button
-                size="small"
-                color="warning"
-                startIcon={<RestartAltRounded />}
-                disabled={applying}
-                onClick={handleResetProfileRules}
-              >
-                {t('rules.page.appRouting.resetInProfile')}
-              </Button>
-            )}
-          </Box>
-
-          <Stack direction="row" spacing={1}>
-            <Button variant="outlined" onClick={onClose} disabled={applying}>
-              {t('shared.actions.cancel')}
-            </Button>
+      <DialogActions
+        sx={{
+          px: 3,
+          py: 2,
+          justifyContent: 'space-between',
+          flexShrink: 0,
+        }}
+      >
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Typography variant="caption" color="text.secondary">
+            {activeLivePreview
+              ? t('rules.page.appRouting.footerSummary', {
+                  user: activeLivePreview.userRuleCount,
+                  system: activeLivePreview.systemRuleCount,
+                  total: activeLivePreview.totalRuleCount,
+                })
+              : t('rules.page.appRouting.footerSummary', {
+                  user: effectiveBundle.userRuleCount,
+                  system: effectiveBundle.systemRuleCount,
+                  total: effectiveBundle.totalRuleCount,
+                })}
+          </Typography>
+          {(routingState.enabled ||
+            routingState.appliedPrependLines.length > 0 ||
+            routingState.prependBlocks.length > 0) && (
             <Button
-              variant="contained"
-              color="primary"
-              disabled={applying || !currentProfile}
-              onClick={handleApplyToClash}
+              size="small"
+              color="warning"
+              startIcon={<RestartAltRounded />}
+              disabled={applying}
+              onClick={handleResetProfileRules}
             >
-              {applying
-                ? t('rules.page.appRouting.applying')
-                : t('rules.page.appRouting.applyButton')}
+              {t('rules.page.appRouting.resetInProfile')}
             </Button>
-          </Stack>
-        </DialogActions>
+          )}
+        </Box>
+
+        <Stack direction="row" spacing={1}>
+          <Button variant="outlined" onClick={onClose} disabled={applying}>
+            {t('shared.actions.cancel')}
+          </Button>
+          <Button
+            variant="contained"
+            color="primary"
+            disabled={applying || !currentProfile}
+            onClick={handleApplyToClash}
+          >
+            {applying
+              ? t('rules.page.appRouting.applying')
+              : t('rules.page.appRouting.applyButton')}
+          </Button>
+        </Stack>
+      </DialogActions>
     </>
   )
 
