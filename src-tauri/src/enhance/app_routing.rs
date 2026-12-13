@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 use serde_yaml_ng::{Mapping, Sequence, Value};
 
 use crate::cmd::app_routing::{
-    AppRoutingBlock, AppRoutingRule, AppRoutingSettings, AppRoutingState, collect_unique_dirs,
-    read_state_file, scan_game_install_dirs_fast_async,
+    AppRoutingBlock, AppRoutingRule, AppRoutingSettings, AppRoutingState, collect_unique_dirs, read_state_file,
+    scan_game_install_dirs_fast_async,
 };
 use crate::config::{Config, read_profile_item_file};
 use crate::core::handle::Handle;
@@ -21,10 +21,7 @@ const WLS_TORRENTS_PROVIDER: &str = "wls-torrents";
 const WLS_GAMES_URL: &str = "https://cdn.jsdelivr.net/gh/legiz-ru/mihomo-rule-sets@main/other/games-direct.yaml";
 const WLS_TORRENTS_URL: &str = "https://cdn.jsdelivr.net/gh/legiz-ru/mihomo-rule-sets@main/other/torrent-clients.yaml";
 
-const ROOT_GAME_DIRS_REGEX: &str =
-    r"(?i)^[A-Z]:[\\/](Games|Игры|Game|My Games|MyGames|Repacks|GOG Games|XboxGames|Riot Games|Battlestate Games|SteamLibrary)[\\/]";
-
-const STANDARD_GAME_PATH_SEGMENTS_REGEX: &str = r"(?i)[\\/](steamapps[\\/]common|Epic Games|Ubisoft|Ubisoft Game Launcher[\\/]games|EA Games|Electronic Arts|Origin Games|Riot Games|Battle\.net|Blizzard|XboxGames|ModifiableWindowsApps|GOG Galaxy[\\/]Games|GOG Games|Rockstar Games|Battlestate Games|Zenimax Online|Guild Wars 2|HoYoPlay|Lesta|Wargaming\.net|VKPlay|VK Play|GamesMailRu|Roblox|WarThunder|PrismLauncher|Modrinth|CurseForge|\.minecraft|Minecraft Launcher|Games|Игры|My Games|MyGames|Repacks)[\\/]";
+const STANDARD_GAME_PATH_SEGMENTS_REGEX: &str = r"(?i)[\\/](steamapps[\\/]common|SteamLibrary|Epic Games|Ubisoft Game Launcher[\\/]games|EA Games|Electronic Arts|Origin Games|Riot Games|Blizzard|XboxGames|ModifiableWindowsApps|GOG Galaxy[\\/]Games|GOG Games|Rockstar Games|Battlestate Games|Zenimax Online|Guild Wars 2|HoYoPlay|Lesta|Wargaming\.net|VKPlay|VK Play|GamesMailRu|Roblox|WarThunder|PrismLauncher|Modrinth|CurseForge|\.minecraft|Minecraft Launcher|Games|Game|Игры|My Games|MyGames|Repacks)[\\/]";
 
 const BROWSER_EXES: &[&str] = &[
     "chrome.exe",
@@ -44,9 +41,9 @@ const BROWSER_EXES: &[&str] = &[
     "chromium.exe",
 ];
 
-/// Offline zero-internet fallback for game binaries and anti-cheats (Layer 2 — above service domain rules).
-/// Never includes generic/shared runtime binaries (`Launcher.exe`, `Update.exe`, `javaw.exe`, etc.).
-const FALLBACK_GAME_AND_ANTICHEAT_EXES: &[&str] = &[
+/// Compact always-on catch-all for Unreal Engine packaged games and anti-cheats (Layer 2).
+/// Used alongside the online `games-direct` rule-provider so the Rules view stays clean and concise.
+const CORE_GAME_AND_ANTICHEAT_EXES: &[&str] = &[
     // Unreal Engine 4/5 packaged game shipping binaries (catches hundreds of UE games anywhere on disk)
     r".*-Win64-Shipping\.exe",
     r".*-WinGDK-Shipping\.exe",
@@ -65,6 +62,11 @@ const FALLBACK_GAME_AND_ANTICHEAT_EXES: &[&str] = &[
     r"GameMon64\.des",
     r"SGuard64\.exe",
     r"SGuardSvc64\.exe",
+];
+
+/// Extended offline zero-internet fallback for game binaries (only added when the online `games-direct`
+/// rule-provider is disabled or unavailable).
+const OFFLINE_EXTRA_GAME_EXES: &[&str] = &[
     // Popular games
     r"RainbowSix.*\.exe",
     r"TheDivision2\.exe",
@@ -449,7 +451,10 @@ fn build_alias_map(config: &Mapping) -> HashMap<String, String> {
         };
         let hidden = map.get("hidden").and_then(Value::as_bool).unwrap_or(false);
         let include_all = map.get("include-all").and_then(Value::as_bool).unwrap_or(false)
-            || map.get("include-all-providers").and_then(Value::as_bool).unwrap_or(false);
+            || map
+                .get("include-all-providers")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
         let has_use = map
             .get("use")
             .and_then(Value::as_sequence)
@@ -666,14 +671,13 @@ fn is_standard_game_dir(dir: &str) -> bool {
     [
         "\\steamapps\\common\\",
         "\\steamapps\\common",
+        "\\steamlibrary\\",
         "\\epic games\\",
-        "\\ubisoft\\",
         "\\ubisoft game launcher\\games\\",
         "\\ea games\\",
         "\\electronic arts\\",
         "\\origin games\\",
         "\\riot games\\",
-        "\\battle.net\\",
         "\\blizzard\\",
         "\\xboxgames\\",
         "\\modifiablewindowsapps\\",
@@ -697,6 +701,7 @@ fn is_standard_game_dir(dir: &str) -> bool {
         "\\.minecraft\\",
         "\\minecraft launcher\\",
         "\\games\\",
+        "\\game\\",
         "\\игры\\",
         "\\my games\\",
         "\\mygames\\",
@@ -704,6 +709,44 @@ fn is_standard_game_dir(dir: &str) -> bool {
     ]
     .iter()
     .any(|seg| lower.contains(seg))
+}
+
+fn is_launcher_install_dir(dir: &str) -> bool {
+    let lower = dir
+        .trim()
+        .trim_end_matches(['/', '\\'])
+        .replace('/', "\\")
+        .to_lowercase();
+    let leaf = lower.rsplit('\\').next().unwrap_or("");
+    matches!(
+        leaf,
+        "steam"
+            | "battle.net"
+            | "ubisoft game launcher"
+            | "ubisoft connect"
+            | "rockstar games launcher"
+            | "social club"
+            | "ea desktop"
+            | "origin"
+            | "riot client"
+            | "gog galaxy"
+            | "hoyoplay"
+            | "vkplay"
+            | "vk play"
+            | "lesta game center"
+            | "wargaming.net game center"
+            | "gamecenter"
+            | "epic games"
+            | "epic games launcher"
+            | "launcher"
+            | "overwolf"
+            | "battleye"
+            | "easyanticheat"
+            | "easyanticheat_eos"
+            | "riot vanguard"
+    ) || lower.ends_with("\\epic games\\launcher")
+        || lower.ends_with("\\rockstar games\\launcher")
+        || lower.ends_with("\\electronic arts\\ea desktop")
 }
 
 fn escape_regex_literal(raw: &str) -> String {
@@ -859,10 +902,7 @@ fn apply_dns_hygiene(config: &mut Mapping) {
         return;
     };
     let enabled = dns.get("enable").and_then(Value::as_bool).unwrap_or(true);
-    let mode = dns
-        .get("enhanced-mode")
-        .and_then(Value::as_str)
-        .unwrap_or("fake-ip");
+    let mode = dns.get("enhanced-mode").and_then(Value::as_str).unwrap_or("fake-ip");
     if !enabled || mode != "fake-ip" {
         return;
     }
@@ -1067,10 +1107,7 @@ pub fn apply_app_routing_to_mapping(
             let Some(raw) = val.as_str() else { continue };
             let trimmed = raw.trim();
             let trimmed_lc = trimmed.to_ascii_lowercase();
-            if trimmed.is_empty()
-                || legacy_managed.contains(&trimmed_lc)
-                || manual_managed_set.contains(&trimmed_lc)
-            {
+            if trimmed.is_empty() || legacy_managed.contains(&trimmed_lc) || manual_managed_set.contains(&trimmed_lc) {
                 continue;
             }
             let Some(parsed) = parse_rule_str(trimmed) else {
@@ -1215,10 +1252,6 @@ pub fn apply_app_routing_to_mapping(
             }
         }
         push_line(
-            format!("PROCESS-PATH-REGEX,{ROOT_GAME_DIRS_REGEX},{games_target}"),
-            false,
-        );
-        push_line(
             format!("PROCESS-PATH-REGEX,{STANDARD_GAME_PATH_SEGMENTS_REGEX},{games_target}"),
             false,
         );
@@ -1230,20 +1263,37 @@ pub fn apply_app_routing_to_mapping(
                 .map(String::as_str)
                 .chain(extra_detected_dirs.iter().map(String::as_str)),
         );
+        let mut extra_escaped_dirs: Vec<String> = Vec::new();
         for dir in merged_detected {
-            if is_standard_game_dir(&dir) {
+            if is_standard_game_dir(&dir) || is_launcher_install_dir(&dir) {
                 continue;
             }
-            let regex = format!("(?i)^{}([\\\\/]|$)", escape_regex_literal(&dir));
-            if explicit_path_values.contains(&regex.to_lowercase()) {
+            let single_regex = format!("(?i)^{}([\\\\/]|$)", escape_regex_literal(&dir));
+            if explicit_path_values.contains(&single_regex.to_lowercase()) {
                 continue;
             }
-            push_line(format!("PROCESS-PATH-REGEX,{regex},{games_target}"), false);
+            extra_escaped_dirs.push(escape_regex_literal(&dir));
+        }
+        if extra_escaped_dirs.len() == 1 {
+            push_line(
+                format!(
+                    "PROCESS-PATH-REGEX,(?i)^{}([\\\\/]|$),{games_target}",
+                    extra_escaped_dirs[0]
+                ),
+                false,
+            );
+        } else if extra_escaped_dirs.len() > 1 {
+            push_line(
+                format!(
+                    "PROCESS-PATH-REGEX,(?i)^({})([\\\\/]|$),{games_target}",
+                    extra_escaped_dirs.join("|")
+                ),
+                false,
+            );
         }
 
-        if state.settings.use_online_games_provider
-            && let Some(ref gp) = games_provider
-        {
+        let online_games_active = state.settings.use_online_games_provider && games_provider.is_some();
+        if online_games_active && let Some(ref gp) = games_provider {
             push_line(format!("RULE-SET,{gp},{games_target}"), false);
         }
 
@@ -1251,13 +1301,13 @@ pub fn apply_app_routing_to_mapping(
             push_line(r, false);
         }
 
-        let game_fallback = filter_fallback_tokens(FALLBACK_GAME_AND_ANTICHEAT_EXES, &explicit_exes);
+        let mut game_fallback = filter_fallback_tokens(CORE_GAME_AND_ANTICHEAT_EXES, &explicit_exes);
+        if !online_games_active {
+            game_fallback.extend(filter_fallback_tokens(OFFLINE_EXTRA_GAME_EXES, &explicit_exes));
+        }
         if !game_fallback.is_empty() {
             push_line(
-                format!(
-                    "PROCESS-NAME-REGEX,(?i)^({})$,{games_target}",
-                    game_fallback.join("|")
-                ),
+                format!("PROCESS-NAME-REGEX,(?i)^({})$,{games_target}", game_fallback.join("|")),
                 false,
             );
         }
@@ -1385,7 +1435,10 @@ async fn load_profile_base_mapping(
         };
 
         let item = guard.get_item(&uid)?.clone();
-        let name = item.name.as_ref().map_or_else(|| uid.clone(), |s| s.as_str().to_owned());
+        let name = item
+            .name
+            .as_ref()
+            .map_or_else(|| uid.clone(), |s| s.as_str().to_owned());
         let rules_item = item.current_rules().and_then(|u| guard.get_item(u).ok().cloned());
         let proxies_item = item.current_proxies().and_then(|u| guard.get_item(u).ok().cloned());
         let groups_item = item.current_groups().and_then(|u| guard.get_item(u).ok().cloned());
@@ -1464,7 +1517,10 @@ pub async fn inspect_profile_topology(req_profile_uid: Option<&str>) -> Result<P
     Ok(topo)
 }
 
-pub async fn build_preview_for_profile(req_profile_uid: Option<&str>, state: &AppRoutingState) -> Result<PreviewOutcome> {
+pub async fn build_preview_for_profile(
+    req_profile_uid: Option<&str>,
+    state: &AppRoutingState,
+) -> Result<PreviewOutcome> {
     let (uid, name, mut config, manual_prepend, manual_append) = load_profile_base_mapping(req_profile_uid).await?;
     let mut topo = resolve_topology(&config, &state.settings);
     topo.profile_uid = uid;
@@ -1677,15 +1733,30 @@ rules:
             }],
         });
 
-        let counts = apply_app_routing_to_mapping(&mut cfg, &state, &["D:\\CustomGame".into()], &[], &[]);
+        let counts = apply_app_routing_to_mapping(
+            &mut cfg,
+            &state,
+            &[
+                "D:\\CustomGame".into(),
+                "C:\\Battlefield 1".into(),
+                "C:\\Program Files (x86)\\Steam".into(),
+                "D:\\Battle.net".into(),
+                "D:\\Rockstar Games Launcher".into(),
+                "D:\\Ubisoft Game Launcher".into(),
+            ],
+            &[],
+            &[],
+        );
         assert!(counts.is_some());
 
         // ZERO extra proxy-groups injected!
         let groups = cfg["proxy-groups"].as_sequence().unwrap();
         assert_eq!(groups.len(), original_group_count);
-        assert!(!groups
-            .iter()
-            .any(|g| g["name"].as_str().is_some_and(is_legacy_mode_group)));
+        assert!(
+            !groups
+                .iter()
+                .any(|g| g["name"].as_str().is_some_and(is_legacy_mode_group))
+        );
 
         // find-process-mode upgraded to always
         assert_eq!(cfg["find-process-mode"].as_str(), Some("always"));
@@ -1700,6 +1771,18 @@ rules:
         // Final MATCH -> 🛡️ VPN
         assert_eq!(rules.last().unwrap(), "MATCH,🛡️ VPN");
 
+        // Launcher directories are never injected into Layer 2 game folders
+        assert!(!rules.iter().any(|r| r.contains("Rockstar Games Launcher")));
+        assert!(!rules.iter().any(|r| r.contains("Ubisoft Game Launcher([")));
+        assert!(!rules.iter().any(|r| r.contains(r"Program Files \(x86\)[\\/]Steam")));
+
+        // Custom non-standard game dirs are merged into ONE compact regex rule
+        let custom_game_rules: Vec<&String> = rules
+            .iter()
+            .filter(|r| r.contains(r"D:[\\/]CustomGame") || r.contains(r"C:[\\/]Battlefield 1"))
+            .collect();
+        assert_eq!(custom_game_rules.len(), 1);
+
         // Explicit user game override (Layer 1) beats catch-all games (Layer 2)
         let r6_pos = rules
             .iter()
@@ -1711,21 +1794,19 @@ rules:
             .unwrap();
         let game_fallback_pos = rules
             .iter()
-            .position(|r| r.starts_with("PROCESS-NAME-REGEX,") && r.contains("cs2\\.exe") && r.ends_with(",🎮 Игры"))
+            .position(|r| {
+                r.starts_with("PROCESS-NAME-REGEX,") && r.contains("EasyAntiCheat") && r.ends_with(",🎮 Игры")
+            })
             .unwrap();
+        // Online games provider is active -> bulky offline game exe list is omitted
+        assert!(!rules.iter().any(|r| r.contains("VampireSurvivors\\.exe")));
         // Service domains (Layer 3) sit BELOW game processes (Layer 2) so games NEVER leak to Discord/YouTube/AI/AdBlock!
         let adblock_pos = rules
             .iter()
             .position(|r| r == "RULE-SET,category-ads,REJECT-DROP")
             .unwrap();
-        let yt_pos = rules
-            .iter()
-            .position(|r| r == "RULE-SET,youtube,📺 Youtube")
-            .unwrap();
-        let discord_pos = rules
-            .iter()
-            .position(|r| r == "RULE-SET,discord,💬 Discord")
-            .unwrap();
+        let yt_pos = rules.iter().position(|r| r == "RULE-SET,youtube,📺 Youtube").unwrap();
+        let discord_pos = rules.iter().position(|r| r == "RULE-SET,discord,💬 Discord").unwrap();
         // Launchers & subscription game domains (Layer 4) sit BELOW service domains so Steam web trailers still work
         let launcher_pos = rules
             .iter()

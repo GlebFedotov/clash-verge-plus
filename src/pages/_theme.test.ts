@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  NEW_THEME_DEFAULT_ACCENT,
   THEME_PRESET_IDS,
   defaultDarkTheme,
   defaultTheme,
@@ -10,13 +11,13 @@ import {
 } from './_theme'
 
 describe('theme presets', () => {
-  it('resolves supported presets and maps legacy material-you to new', () => {
-    expect(resolveThemePreset(undefined)).toBe('default')
-    expect(resolveThemePreset(null)).toBe('default')
-    expect(resolveThemePreset('shadcn')).toBe('default')
-    expect(resolveThemePreset('default')).toBe('default')
+  it('defaults to new preset while keeping classic/default selectable', () => {
+    expect(resolveThemePreset(undefined)).toBe('new')
+    expect(resolveThemePreset(null)).toBe('new')
     expect(resolveThemePreset('new')).toBe('new')
     expect(resolveThemePreset('material-you')).toBe('new')
+    expect(resolveThemePreset('default')).toBe('default')
+    expect(resolveThemePreset('classic')).toBe('default')
   })
 
   it('normalizes short and full hex accent colors', () => {
@@ -25,7 +26,7 @@ describe('theme presets', () => {
     expect(normalizeHexColor('invalid')).toBeNull()
   })
 
-  it('keeps default preset aligned and uses stock Clash accent as default for New', () => {
+  it('keeps default preset aligned and uses violet accent as default for New', () => {
     expect(getPresetThemeTokens('default', 'light').colors).toEqual(
       defaultTheme,
     )
@@ -36,9 +37,8 @@ describe('theme presets', () => {
     const newLight = getPresetThemeTokens('new', 'light')
     const newDark = getPresetThemeTokens('new', 'dark')
 
-    expect(newLight.colors.primary_color).toBe(defaultTheme.primary_color)
-    expect(newDark.colors.primary_color).toBe(defaultDarkTheme.primary_color)
-    expect(newLight.surfaces.cardBorder).toBe('none')
+    expect(newLight.colors.primary_color).toBe(NEW_THEME_DEFAULT_ACCENT)
+    expect(newDark.colors.primary_color).toBe(NEW_THEME_DEFAULT_ACCENT)
     expect(newLight.surfaces.shellBg).not.toBe(newLight.surfaces.pageBg)
     expect(newLight.surfaces.pageBg).not.toBe(newLight.surfaces.cardBg)
     expect(newDark.surfaces.shellBg).not.toBe(newDark.surfaces.pageBg)
@@ -67,6 +67,6 @@ describe('theme presets', () => {
     expect(emerald.surfaces.textSelectionColor).not.toBe(
       emerald.surfaces.textSelectionBg,
     )
-    expect(THEME_PRESET_IDS).toEqual(['default', 'new'])
+    expect(THEME_PRESET_IDS).toEqual(['new', 'default'])
   })
 })

@@ -51,14 +51,14 @@ export const navItems: NavigationItem[] = [
     Component: ProfilePage,
   },
   {
-    ...navigationItems.connections,
-    icon: [<LanguageOutlinedIcon key="mui" />, <ConnectionsSvg key="svg" />],
-    Component: ConnectionsPage,
-  },
-  {
     ...navigationItems.rules,
     icon: [<ForkRightOutlinedIcon key="mui" />, <RulesSvg key="svg" />],
     Component: RulesPage,
+  },
+  {
+    ...navigationItems.connections,
+    icon: [<LanguageOutlinedIcon key="mui" />, <ConnectionsSvg key="svg" />],
+    Component: ConnectionsPage,
   },
   {
     ...navigationItems.logs,

@@ -1516,9 +1516,7 @@ mod platform {
 
     fn is_known_game_uninstall_entry(sub_name: &str, publisher: &str) -> bool {
         let sub_lc = sub_name.to_ascii_lowercase();
-        if sub_lc.starts_with("riot game ")
-            || sub_lc.starts_with("steam app ")
-            || sub_lc.starts_with("uplay install ")
+        if sub_lc.starts_with("riot game ") || sub_lc.starts_with("steam app ") || sub_lc.starts_with("uplay install ")
         {
             return true;
         }
@@ -1642,10 +1640,7 @@ mod platform {
         .any(|kw| pub_lc.contains(kw))
     }
 
-    fn scan_uninstall_registry(
-        collector: &mut GameCollector<'_>,
-        add_exe: &mut impl FnMut(String, &str, bool),
-    ) {
+    fn scan_uninstall_registry(collector: &mut GameCollector<'_>, add_exe: &mut impl FnMut(String, &str, bool)) {
         let roots = [
             (
                 RegKey::predef(HKEY_LOCAL_MACHINE),
@@ -1713,9 +1708,61 @@ mod platform {
                     .or_else(|| install_path.file_name().and_then(|s| s.to_str()).map(str::to_owned))
                     .unwrap_or_else(|| sub_name.clone());
 
+                let dir_leaf = install_path
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("")
+                    .to_ascii_lowercase();
+                let name_lc = display_name.to_ascii_lowercase();
+                if matches!(
+                    dir_leaf.as_str(),
+                    "steam"
+                        | "battle.net"
+                        | "ubisoft game launcher"
+                        | "ubisoft connect"
+                        | "rockstar games launcher"
+                        | "social club"
+                        | "ea desktop"
+                        | "origin"
+                        | "riot client"
+                        | "gog galaxy"
+                        | "hoyoplay"
+                        | "vkplay"
+                        | "vk play"
+                        | "lesta game center"
+                        | "wargaming.net game center"
+                        | "gamecenter"
+                        | "epic games"
+                        | "epic games launcher"
+                        | "overwolf"
+                        | "battleye"
+                        | "easyanticheat"
+                        | "riot vanguard"
+                ) || name_lc.contains("launcher")
+                    || name_lc.contains("social club")
+                    || name_lc == "steam"
+                    || name_lc == "battle.net"
+                    || name_lc == "ubisoft connect"
+                    || name_lc == "ea app"
+                    || name_lc == "origin"
+                    || name_lc == "gog galaxy"
+                    || name_lc == "riot client"
+                    || name_lc == "riot vanguard"
+                {
+                    continue;
+                }
+
                 let mut exe_names = Vec::new();
                 let mut seen_names = HashSet::new();
-                collect_dir_exe_names(&install_path, 2, 16, "registry", &mut exe_names, &mut seen_names, add_exe);
+                collect_dir_exe_names(
+                    &install_path,
+                    2,
+                    16,
+                    "registry",
+                    &mut exe_names,
+                    &mut seen_names,
+                    add_exe,
+                );
                 if !exe_names.is_empty() {
                     let slug = sub_name
                         .to_ascii_lowercase()
@@ -2064,7 +2111,10 @@ mod platform {
         }
     }
 
-    fn scan_rockstar_and_riot_registry(collector: &mut GameCollector<'_>, add_exe: &mut impl FnMut(String, &str, bool)) {
+    fn scan_rockstar_and_riot_registry(
+        collector: &mut GameCollector<'_>,
+        add_exe: &mut impl FnMut(String, &str, bool),
+    ) {
         let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
         for sub in ["SOFTWARE\\WOW6432Node\\Rockstar Games", "SOFTWARE\\Rockstar Games"] {
             let Ok(rk) = hklm.open_subkey(sub) else {
@@ -2127,7 +2177,9 @@ mod platform {
                         continue;
                     };
                     if let Ok(val) = serde_yaml_ng::from_str::<serde_yaml_ng::Value>(&raw)
-                        && let Some(install_str) = val.get("product_install_full_path").and_then(serde_yaml_ng::Value::as_str)
+                        && let Some(install_str) = val
+                            .get("product_install_full_path")
+                            .and_then(serde_yaml_ng::Value::as_str)
                     {
                         let clean = install_str.trim().trim_end_matches(['/', '\\']).replace('/', "\\");
                         let path = PathBuf::from(&clean);

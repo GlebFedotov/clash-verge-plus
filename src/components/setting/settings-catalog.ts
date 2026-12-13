@@ -409,10 +409,7 @@ const settingsCatalog: readonly SettingEntry[] = [
   ...group(basic, {
     'settings.components.verge.basic.fields.language': 'language ',
     'settings.components.verge.basic.fields.themeMode': 'theme mode ',
-    'settings.components.verge.basic.fields.themePreset':
-      'theme preset style new classic ',
-    'settings.components.verge.basic.fields.frostedGlass':
-      'frosted glass blur opacity translucent ',
+    'settings.components.verge.basic.fields.themeSetting': 'theme setting ',
     'settings.components.verge.basic.fields.trayClickEvent': {
       aliases: 'tray click event ',
       platforms: ['windows', 'macos'],
@@ -420,7 +417,6 @@ const settingsCatalog: readonly SettingEntry[] = [
     'settings.components.verge.basic.fields.copyEnvType': 'copy env type ',
     'settings.components.verge.basic.fields.startPage': 'start page ',
     'settings.components.verge.basic.fields.startupScript': 'startup script ',
-    'settings.components.verge.basic.fields.themeSetting': 'theme setting ',
   }),
   ...group(theme, {
     'settings.components.verge.theme.actions.editCss':
@@ -429,6 +425,8 @@ const settingsCatalog: readonly SettingEntry[] = [
       'theme preset style new classic ',
     'settings.components.verge.theme.fields.frostedGlass':
       'frosted glass blur opacity ',
+    'settings.components.verge.layout.fields.navIcon':
+      'navIcon sidebar icon monochrome colorful ',
     'settings.components.verge.theme.fields.accentColor':
       'accent color primary palette harmony ',
     'settings.components.verge.theme.fields.fontFamily':
@@ -462,7 +460,6 @@ const settingsCatalog: readonly SettingEntry[] = [
     'settings.components.verge.layout.fields.hoverNavigator': 'hoverNavigator',
     'settings.components.verge.layout.fields.hoverNavigatorDelay':
       'hoverNavigatorDelay',
-    'settings.components.verge.layout.fields.navIcon': 'navIcon',
     'settings.components.verge.layout.fields.collapseNavBar': 'collapseNavBar',
     'settings.components.verge.layout.fields.trayIcon': {
       aliases: 'trayIcon',

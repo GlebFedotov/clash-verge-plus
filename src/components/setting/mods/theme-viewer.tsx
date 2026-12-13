@@ -1,4 +1,8 @@
-import { EditRounded, RestartAltRounded } from '@mui/icons-material'
+import {
+  ColorizeRounded,
+  EditRounded,
+  RestartAltRounded,
+} from '@mui/icons-material'
 import {
   Box,
   Button,
@@ -6,6 +10,8 @@ import {
   List,
   ListItem,
   ListItemText,
+  MenuItem,
+  Select,
   styled,
   TextField,
   Tooltip,
@@ -26,6 +32,7 @@ import { EditorViewer } from '@/components/profile/editor-viewer'
 import { useVerge } from '@/hooks/use-verge'
 import {
   defaultTheme,
+  getContrastInk,
   getPresetThemeTokens,
   NEW_THEME_ACCENT_SWATCHES,
   normalizeHexColor,
@@ -52,8 +59,9 @@ export function ThemeViewer(props: { ref?: React.Ref<DialogRef> }) {
   const [cssEditorValue, setCssEditorValue] = useState('')
   const [cssEditorSavedValue, setCssEditorSavedValue] = useState('')
   const { verge, patchVerge } = useVerge()
-  const { theme_setting } = verge ?? {}
+  const { theme_setting, menu_icon } = verge ?? {}
   const [theme, setTheme] = useState(theme_setting || {})
+  const [navIcon, setNavIcon] = useState<string>(menu_icon ?? 'monochrome')
   // Latest theme ref to avoid stale closures when saving CSS
   const themeRef = useRef(theme)
   useEffect(() => {
@@ -64,6 +72,7 @@ export function ThemeViewer(props: { ref?: React.Ref<DialogRef> }) {
     open: () => {
       setOpen(true)
       setTheme({ ...theme_setting })
+      setNavIcon(menu_icon ?? 'monochrome')
     },
     close: () => setOpen(false),
   }))
@@ -74,7 +83,10 @@ export function ThemeViewer(props: { ref?: React.Ref<DialogRef> }) {
 
   const onSave = useLockFn(async () => {
     try {
-      await patchVerge({ theme_setting: theme })
+      await patchVerge({
+        theme_setting: theme,
+        menu_icon: navIcon as IVergeConfig['menu_icon'],
+      })
       setOpen(false)
     } catch (err) {
       showNotice.error(err)
@@ -193,6 +205,28 @@ export function ThemeViewer(props: { ref?: React.Ref<DialogRef> }) {
           />
         </Item>
 
+        <Item data-setting-target="settings.components.verge.layout.fields.navIcon">
+          <ListItemText
+            primary={t('settings.components.verge.layout.fields.navIcon')}
+          />
+          <Select
+            size="small"
+            value={navIcon}
+            onChange={(e) => setNavIcon(String(e.target.value))}
+            sx={{ width: 140, '> div': { py: '7.5px' } }}
+          >
+            <MenuItem value="monochrome">
+              {t('settings.components.verge.layout.options.icon.monochrome')}
+            </MenuItem>
+            <MenuItem value="colorful">
+              {t('settings.components.verge.layout.options.icon.colorful')}
+            </MenuItem>
+            <MenuItem value="disable">
+              {t('settings.components.verge.layout.options.icon.disable')}
+            </MenuItem>
+          </Select>
+        </Item>
+
         {isNewPreset ? (
           <>
             <Item data-setting-target="settings.components.verge.theme.fields.frostedGlass">
@@ -226,8 +260,20 @@ export function ThemeViewer(props: { ref?: React.Ref<DialogRef> }) {
                 )}
               />
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <ColorPickerWrapper>
-                  <ColorInput
+                <ColorPickerLabel
+                  sx={{
+                    backgroundColor: effectiveAccentHex,
+                    color: getContrastInk(effectiveAccentHex),
+                    boxShadow:
+                      palette.mode === 'dark'
+                        ? 'inset 0 0 0 1px rgba(255, 255, 255, 0.22)'
+                        : 'inset 0 0 0 1px rgba(15, 23, 42, 0.14)',
+                  }}
+                >
+                  <ColorizeRounded
+                    sx={{ fontSize: 16, pointerEvents: 'none' }}
+                  />
+                  <HiddenColorInput
                     type="color"
                     aria-label={t(
                       'settings.components.verge.theme.fields.accentColor',
@@ -240,7 +286,7 @@ export function ThemeViewer(props: { ref?: React.Ref<DialogRef> }) {
                       }))
                     }
                   />
-                </ColorPickerWrapper>
+                </ColorPickerLabel>
                 <TextField
                   size="small"
                   autoComplete="off"
@@ -271,14 +317,14 @@ export function ThemeViewer(props: { ref?: React.Ref<DialogRef> }) {
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                px: 1,
-                py: 1,
-                my: 0.5,
+                px: 1.5,
+                py: 1.25,
+                my: 0.75,
                 borderRadius: 2,
                 backgroundColor: previewSurfaces.insetBg,
               }}
             >
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
                 {NEW_THEME_ACCENT_SWATCHES.map((swatch) => {
                   const isActive =
                     effectiveAccentHex.toUpperCase() === swatch.toUpperCase()
@@ -292,9 +338,9 @@ export function ThemeViewer(props: { ref?: React.Ref<DialogRef> }) {
                       }
                       sx={{
                         backgroundColor: swatch,
-                        transform: isActive ? 'scale(1.14)' : 'none',
+                        transform: isActive ? 'scale(1.12)' : 'none',
                         boxShadow: isActive
-                          ? `0 0 0 2px ${previewSurfaces.cardBg}, 0 0 0 4px ${swatch}`
+                          ? `0 0 0 2px ${previewSurfaces.insetBg}, 0 0 0 4px ${swatch}`
                           : 'none',
                       }}
                     />
@@ -302,7 +348,7 @@ export function ThemeViewer(props: { ref?: React.Ref<DialogRef> }) {
                 })}
               </Box>
 
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.6 }}>
                 <PreviewDot sx={{ backgroundColor: dt.primary_color }} />
                 <PreviewDot sx={{ backgroundColor: dt.secondary_color }} />
                 <PreviewDot sx={{ backgroundColor: dt.info_color }} />
@@ -380,23 +426,28 @@ const Round = styled('div')(() => ({
   marginRight: '8px',
 }))
 
-const ColorPickerWrapper = styled('div')(() => ({
-  width: '28px',
-  height: '28px',
-  borderRadius: '9999px',
+const ColorPickerLabel = styled('label')(() => ({
+  position: 'relative',
+  width: '30px',
+  height: '30px',
+  borderRadius: '50%',
   overflow: 'hidden',
   flexShrink: 0,
   display: 'inline-flex',
   alignItems: 'center',
   justifyContent: 'center',
+  cursor: 'pointer',
 }))
 
-const ColorInput = styled('input')(() => ({
-  width: '36px',
-  height: '36px',
+const HiddenColorInput = styled('input')(() => ({
+  position: 'absolute',
+  inset: 0,
+  width: '100%',
+  height: '100%',
+  opacity: 0,
   padding: 0,
+  margin: 0,
   border: 'none',
-  background: 'transparent',
   cursor: 'pointer',
 }))
 

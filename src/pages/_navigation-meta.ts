@@ -8,11 +8,11 @@ export const navigationItems = {
     label: 'layout.components.navigation.tabs.profiles',
     path: '/profile',
   },
+  rules: { label: 'layout.components.navigation.tabs.rules', path: '/rules' },
   connections: {
     label: 'layout.components.navigation.tabs.connections',
     path: '/connections',
   },
-  rules: { label: 'layout.components.navigation.tabs.rules', path: '/rules' },
   logs: { label: 'layout.components.navigation.tabs.logs', path: '/logs' },
   unlock: {
     label: 'layout.components.navigation.tabs.unlock',

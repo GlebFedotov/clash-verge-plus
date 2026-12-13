@@ -13,10 +13,10 @@ const LIGHT_BACKGROUND_COLOR: Color = Color(245, 245, 245, 255); // #F5F5F5
 const DARK_BACKGROUND_HEX: &str = "#2E303D";
 const LIGHT_BACKGROUND_HEX: &str = "#F5F5F5";
 
-const NEW_DARK_BG_COLOR: Color = Color(18, 20, 27, 255); // #12141B
-const NEW_LIGHT_BG_COLOR: Color = Color(247, 249, 252, 255); // #F7F9FC
-const NEW_DARK_BG_HEX: &str = "#12141B";
-const NEW_LIGHT_BG_HEX: &str = "#F7F9FC";
+const NEW_DARK_BG_COLOR: Color = Color(19, 19, 26, 255); // #13131A
+const NEW_LIGHT_BG_COLOR: Color = Color(232, 232, 240, 255); // #E8E8F0
+const NEW_DARK_BG_HEX: &str = "#13131A";
+const NEW_LIGHT_BG_HEX: &str = "#E8E8F0";
 
 const DEFAULT_WIDTH: f64 = 940.0;
 const DEFAULT_HEIGHT: f64 = 700.0;
@@ -85,16 +85,16 @@ pub async fn build_new_window() -> Result<WebviewWindow, String> {
         .theme_setting
         .as_ref()
         .and_then(|t| t.theme_preset.as_deref())
-        .unwrap_or("default");
+        .unwrap_or("new");
 
     let (dark_bg_color, light_bg_color, dark_bg_hex, light_bg_hex) = match preset {
-        "new" | "material-you" => (NEW_DARK_BG_COLOR, NEW_LIGHT_BG_COLOR, NEW_DARK_BG_HEX, NEW_LIGHT_BG_HEX),
-        _ => (
+        "default" | "classic" => (
             DARK_BACKGROUND_COLOR,
             LIGHT_BACKGROUND_COLOR,
             DARK_BACKGROUND_HEX,
             LIGHT_BACKGROUND_HEX,
         ),
+        _ => (NEW_DARK_BG_COLOR, NEW_LIGHT_BG_COLOR, NEW_DARK_BG_HEX, NEW_LIGHT_BG_HEX),
     };
 
     let background_color = if prefers_dark_background {
@@ -227,6 +227,9 @@ mod tests {
 
     #[test]
     fn app_window_title_includes_formatted_version() {
-        assert_eq!(app_window_title(), "Clash Verge+ v2.5.10+4");
+        let expected = format!("Clash Verge+ v{}", format_display_version(env!("CARGO_PKG_VERSION")));
+        assert_eq!(app_window_title(), expected);
+        assert!(app_window_title().starts_with("Clash Verge+ v"));
+        assert!(!app_window_title().contains("-plus."));
     }
 }

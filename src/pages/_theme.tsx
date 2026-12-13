@@ -10,16 +10,18 @@ const BASE_FONT_FAMILY = `'Inter Variable', 'Inter', -apple-system, BlinkMacSyst
 
 export type ThemePresetId = 'default' | 'new'
 
-export const THEME_PRESET_IDS: readonly ThemePresetId[] = ['default', 'new']
+export const THEME_PRESET_IDS: readonly ThemePresetId[] = ['new', 'default']
 
 export const NEW_THEME_ACCENT_SWATCHES = [
   '#007AFF', // Stock Clash Blue
-  '#5E5CE6', // Indigo
+  '#5E5CE6', // Indigo (Default)
   '#10B981', // Emerald
   '#0D9488', // Teal
   '#EC4899', // Rose
   '#F59E0B', // Amber
 ] as const
+
+export const NEW_THEME_DEFAULT_ACCENT = NEW_THEME_ACCENT_SWATCHES[1]
 
 export interface ThemePaletteTokens {
   primary_color: string
@@ -58,6 +60,7 @@ export interface ThemeSurfaceTokens {
   navSelectedBg: string
   navSelectedColor: string
   navHoverBg: string
+  primaryTextAccent: string
   glassBg: string
   glassBackdrop: string
   glassBorder: string
@@ -217,7 +220,7 @@ const resolveNeutralSurfaceHue = (hue: number): number => {
   return hue
 }
 
-const getContrastInk = (hex: string): string => {
+export const getContrastInk = (hex: string): string => {
   const { r, g, b } = hexToRgb(hex)
   const toLinear = (channel: number) => {
     const c = channel / 255
@@ -233,17 +236,14 @@ const buildNewPresetTokens = (
   customAccent?: string | null,
   frostedGlass = true,
 ): { colors: ThemePaletteTokens; surfaces: ThemeSurfaceTokens } => {
-  const defaultAccent =
-    mode === 'light'
-      ? defaultTheme.primary_color
-      : defaultDarkTheme.primary_color
+  const defaultAccent = NEW_THEME_DEFAULT_ACCENT
   const accent = normalizeHexColor(customAccent) ?? defaultAccent
   const hsl = hexToHsl(accent)
   const isNeutral = hsl.s < 8
   const neutralHue = resolveNeutralSurfaceHue(hsl.h)
 
   const surfaceChromaLight = isNeutral ? 2 : clamp(hsl.s * 0.14, 5, 13)
-  const surfaceChromaDark = isNeutral ? 3 : clamp(hsl.s * 0.15, 7, 15)
+  const surfaceChromaDark = isNeutral ? 3 : clamp(hsl.s * 0.14, 7, 14)
   const textChroma = isNeutral ? 2 : 8
 
   const effectivePrimary =
@@ -262,27 +262,29 @@ const buildNewPresetTokens = (
   const infoColor = hslToHex(
     infoHue,
     isNeutral ? 50 : clamp(hsl.s * 0.78, 56, 86),
-    mode === 'light' ? 44 : 66,
+    mode === 'light' ? 44 : 68,
   )
 
   if (mode === 'light') {
-    const shellBg = hslToHex(neutralHue, surfaceChromaLight, 94)
-    const pageBg = hslToHex(neutralHue, surfaceChromaLight * 0.65, 97.4)
+    const shellBg = hslToHex(neutralHue, surfaceChromaLight, 92.4)
+    const pageBg = hslToHex(neutralHue, surfaceChromaLight * 0.85, 95.6)
     const cardBg = '#FFFFFF'
-    const insetBg = hslToHex(neutralHue, surfaceChromaLight, 94.8)
+    const insetBg = hslToHex(neutralHue, surfaceChromaLight, 93.2)
     const elevatedBg = '#FFFFFF'
+    const inputBg = hslToHex(neutralHue, surfaceChromaLight * 0.85, 94.8)
     const primaryText = hslToHex(neutralHue, textChroma, 11)
-    const secondaryText = hslToHex(neutralHue, textChroma, 34)
-    const navSelectedBg = alpha(effectivePrimary, 0.14)
-    const navSelectedColor = hslToHex(
+    const secondaryText = hslToHex(neutralHue, textChroma, 38)
+    const primaryTextAccent = hslToHex(
       hsl.h,
-      isNeutral ? 12 : clamp(hsl.s, 52, 92),
-      clamp(hsl.l - 14, 22, 38),
+      isNeutral ? 12 : clamp(hsl.s, 54, 92),
+      clamp(hsl.l - 10, 28, 44),
     )
+    const navSelectedBg = alpha(effectivePrimary, 0.13)
+    const navSelectedColor = primaryTextAccent
     const textSelectionBg = hslToHex(
       hsl.h,
       isNeutral ? 12 : clamp(hsl.s, 70, 95),
-      42,
+      44,
     )
     const textSelectionColor = getContrastInk(textSelectionBg)
 
@@ -305,29 +307,28 @@ const buildNewPresetTokens = (
         cardBg,
         insetBg,
         elevatedBg,
-        inputBg: insetBg,
-        dividerColor: 'rgba(15, 23, 42, 0.06)',
+        inputBg,
+        dividerColor: 'rgba(15, 23, 42, 0.075)',
         shellDividerColor: 'transparent',
-        cardDividerColor: 'rgba(15, 23, 42, 0.05)',
-        borderColor: 'rgba(15, 23, 42, 0.18)',
-        cardBorder: 'none',
-        subtleBorder: 'none',
-        selectionColor: alpha(effectivePrimary, 0.2),
+        cardDividerColor: 'rgba(15, 23, 42, 0.06)',
+        borderColor: 'rgba(15, 23, 42, 0.15)',
+        cardBorder: '1px solid rgba(15, 23, 42, 0.06)',
+        subtleBorder: '1px solid rgba(15, 23, 42, 0.08)',
+        selectionColor: alpha(effectivePrimary, 0.18),
         textSelectionBg,
         textSelectionColor,
         scrollerColor: alpha(primaryText, 0.24),
         scrollbarBg: 'transparent',
         scrollbarThumb: alpha(primaryText, 0.2),
         scrollbarThumbHover: alpha(primaryText, 0.36),
-        windowBorderColor: 'rgba(15, 23, 42, 0.08)',
+        windowBorderColor: 'rgba(15, 23, 42, 0.09)',
         navSelectedBg,
         navSelectedColor,
-        navHoverBg: 'rgba(15, 23, 42, 0.055)',
-        glassBg: frostedGlass ? 'rgba(255, 255, 255, 0.86)' : elevatedBg,
-        glassBackdrop: frostedGlass ? 'blur(22px) saturate(170%)' : 'none',
-        glassBorder: frostedGlass
-          ? '1px solid rgba(255, 255, 255, 0.85)'
-          : 'none',
+        navHoverBg: 'rgba(15, 23, 42, 0.05)',
+        primaryTextAccent,
+        glassBg: frostedGlass ? 'rgba(255, 255, 255, 0.85)' : elevatedBg,
+        glassBackdrop: frostedGlass ? 'blur(22px) saturate(180%)' : 'none',
+        glassBorder: '1px solid rgba(15, 23, 42, 0.08)',
         shapeRadius: 10,
         pageCornerRadius: 18,
         cardRadius: 16,
@@ -338,28 +339,33 @@ const buildNewPresetTokens = (
         navItemRadius: 99,
         chipRadius: 8,
         cardShadow: 'none',
-        dialogShadow: '0 16px 38px rgba(15, 23, 42, 0.12)',
+        dialogShadow: '0 18px 42px rgba(15, 23, 42, 0.14)',
       },
     }
   }
 
-  const shellBg = hslToHex(neutralHue, surfaceChromaDark, 8.8)
-  const pageBg = hslToHex(neutralHue, surfaceChromaDark, 11.4)
-  const cardBg = hslToHex(neutralHue, surfaceChromaDark * 0.9, 15.2)
-  const insetBg = hslToHex(neutralHue, surfaceChromaDark * 0.9, 19.6)
-  const elevatedBg = hslToHex(neutralHue, surfaceChromaDark * 0.9, 17.8)
+  const shellBg = hslToHex(neutralHue, surfaceChromaDark, 8.2)
+  const pageBg = hslToHex(neutralHue, surfaceChromaDark, 11.0)
+  const cardBg = hslToHex(neutralHue, surfaceChromaDark * 0.92, 14.8)
+  const insetBg = hslToHex(neutralHue, surfaceChromaDark * 0.9, 19.2)
+  const elevatedBg = hslToHex(neutralHue, surfaceChromaDark * 0.92, 17.6)
   const primaryText = hslToHex(neutralHue, textChroma, 95)
-  const secondaryText = hslToHex(neutralHue, textChroma, 76)
-  const navSelectedBg = alpha(effectivePrimary, 0.22)
+  const secondaryText = hslToHex(neutralHue, textChroma, 72)
+  const primaryTextAccent = hslToHex(
+    hsl.h,
+    isNeutral ? 12 : clamp(hsl.s * 0.85, 58, 92),
+    clamp(hsl.l + 14, 70, 82),
+  )
+  const navSelectedBg = alpha(effectivePrimary, 0.2)
   const navSelectedColor = hslToHex(
     neutralHue,
-    isNeutral ? 12 : clamp(hsl.s * 0.55, 36, 76),
-    88,
+    isNeutral ? 10 : clamp(hsl.s * 0.45, 28, 66),
+    92,
   )
   const textSelectionBg = hslToHex(
     hsl.h,
     isNeutral ? 16 : clamp(hsl.s, 68, 92),
-    45,
+    46,
   )
   const textSelectionColor = getContrastInk(textSelectionBg)
 
@@ -382,14 +388,14 @@ const buildNewPresetTokens = (
       cardBg,
       insetBg,
       elevatedBg,
-      inputBg: hslToHex(neutralHue, surfaceChromaDark * 0.85, 13.5),
-      dividerColor: 'rgba(255, 255, 255, 0.065)',
+      inputBg: hslToHex(neutralHue, surfaceChromaDark * 0.85, 12.2),
+      dividerColor: 'rgba(255, 255, 255, 0.075)',
       shellDividerColor: 'transparent',
-      cardDividerColor: 'rgba(255, 255, 255, 0.055)',
-      borderColor: 'rgba(255, 255, 255, 0.2)',
-      cardBorder: 'none',
-      subtleBorder: 'none',
-      selectionColor: alpha(effectivePrimary, 0.32),
+      cardDividerColor: 'rgba(255, 255, 255, 0.06)',
+      borderColor: 'rgba(255, 255, 255, 0.16)',
+      cardBorder: '1px solid rgba(255, 255, 255, 0.06)',
+      subtleBorder: '1px solid rgba(255, 255, 255, 0.08)',
+      selectionColor: alpha(effectivePrimary, 0.3),
       textSelectionBg,
       textSelectionColor,
       scrollerColor: alpha(primaryText, 0.24),
@@ -399,12 +405,13 @@ const buildNewPresetTokens = (
       windowBorderColor: 'rgba(255, 255, 255, 0.08)',
       navSelectedBg,
       navSelectedColor,
-      navHoverBg: 'rgba(255, 255, 255, 0.065)',
-      glassBg: frostedGlass ? alpha(elevatedBg, 0.82) : elevatedBg,
-      glassBackdrop: frostedGlass ? 'blur(22px) saturate(170%)' : 'none',
+      navHoverBg: 'rgba(255, 255, 255, 0.06)',
+      primaryTextAccent,
+      glassBg: frostedGlass ? alpha(elevatedBg, 0.84) : elevatedBg,
+      glassBackdrop: frostedGlass ? 'blur(22px) saturate(180%)' : 'none',
       glassBorder: frostedGlass
         ? '1px solid rgba(255, 255, 255, 0.11)'
-        : 'none',
+        : '1px solid rgba(255, 255, 255, 0.08)',
       shapeRadius: 10,
       pageCornerRadius: 18,
       cardRadius: 16,
@@ -415,7 +422,7 @@ const buildNewPresetTokens = (
       navItemRadius: 99,
       chipRadius: 8,
       cardShadow: 'none',
-      dialogShadow: '0 18px 44px rgba(0, 0, 0, 0.45)',
+      dialogShadow: '0 20px 48px rgba(0, 0, 0, 0.5)',
     },
   }
 }
@@ -445,6 +452,7 @@ const DEFAULT_SURFACE_TOKENS: Record<'light' | 'dark', ThemeSurfaceTokens> = {
     navSelectedBg: 'rgba(0, 122, 255, 0.15)',
     navSelectedColor: '#1F1F1F',
     navHoverBg: 'rgba(0, 0, 0, 0.04)',
+    primaryTextAccent: defaultTheme.primary_color,
     glassBg: '#FFFFFF',
     glassBackdrop: 'none',
     glassBorder: 'none',
@@ -484,6 +492,7 @@ const DEFAULT_SURFACE_TOKENS: Record<'light' | 'dark', ThemeSurfaceTokens> = {
     navSelectedBg: 'rgba(10, 132, 255, 0.35)',
     navSelectedColor: '#FFFFFF',
     navHoverBg: 'rgba(255, 255, 255, 0.06)',
+    primaryTextAccent: defaultDarkTheme.primary_color,
     glassBg: '#2E303D',
     glassBackdrop: 'none',
     glassBorder: 'none',
@@ -502,10 +511,10 @@ const DEFAULT_SURFACE_TOKENS: Record<'light' | 'dark', ThemeSurfaceTokens> = {
 }
 
 export const resolveThemePreset = (value?: string | null): ThemePresetId => {
-  if (value === 'new' || value === 'material-you') {
-    return 'new'
+  if (value === 'default' || value === 'classic') {
+    return 'default'
   }
-  return 'default'
+  return 'new'
 }
 
 export const getPresetThemeTokens = (

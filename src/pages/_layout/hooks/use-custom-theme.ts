@@ -8,6 +8,7 @@ import { useEffect, useMemo } from 'react'
 
 import { useVerge } from '@/hooks/use-verge'
 import {
+  getContrastInk,
   getPresetThemeTokens,
   normalizeHexColor,
   resolveThemePreset,
@@ -68,6 +69,36 @@ ${css}
 }`
 }
 
+const UI_TRANSITION_DURATIONS = {
+  shortest: 55,
+  shorter: 70,
+  short: 80,
+  standard: 85,
+  complex: 95,
+  enteringScreen: 85,
+  leavingScreen: 65,
+} as const
+
+const OVERLAY_TRANSITION_DURATION = {
+  enter: 85,
+  exit: 65,
+} as const
+
+const MENU_TRANSITION_DURATION = {
+  enter: 80,
+  exit: 60,
+} as const
+
+const COLLAPSE_TRANSITION_DURATION = {
+  enter: 90,
+  exit: 70,
+} as const
+
+const TOOLTIP_TRANSITION_DURATION = {
+  enter: 75,
+  exit: 55,
+} as const
+
 const buildComponentsOverrides = (
   preset: ThemePresetId,
   surfaces: ThemeSurfaceTokens,
@@ -76,11 +107,50 @@ const buildComponentsOverrides = (
   lightMode: boolean,
 ): MuiTheme['components'] => {
   if (preset === 'default') {
-    return {}
+    return {
+      MuiDialog: {
+        defaultProps: {
+          transitionDuration: OVERLAY_TRANSITION_DURATION,
+        },
+      },
+      MuiMenu: {
+        defaultProps: {
+          transitionDuration: MENU_TRANSITION_DURATION,
+        },
+      },
+      MuiPopover: {
+        defaultProps: {
+          transitionDuration: MENU_TRANSITION_DURATION,
+        },
+      },
+      MuiSelect: {
+        defaultProps: {
+          MenuProps: {
+            transitionDuration: MENU_TRANSITION_DURATION,
+          },
+        },
+      },
+      MuiCollapse: {
+        defaultProps: {
+          timeout: COLLAPSE_TRANSITION_DURATION,
+        },
+      },
+      MuiSnackbar: {
+        defaultProps: {
+          transitionDuration: OVERLAY_TRANSITION_DURATION,
+        },
+      },
+      MuiTooltip: {
+        defaultProps: {
+          slotProps: {
+            transition: { timeout: TOOLTIP_TRANSITION_DURATION },
+          },
+        },
+      },
+    }
   }
 
   const frostedGlassActive = surfaces.glassBackdrop !== 'none'
-  const overlayTransitionDuration = frostedGlassActive ? 0 : 160
   const glassSurfaceStyles = {
     backgroundImage: 'none',
     backgroundColor: surfaces.glassBg,
@@ -90,8 +160,7 @@ const buildComponentsOverrides = (
     boxShadow: surfaces.dialogShadow,
     ...(frostedGlassActive && {
       isolation: 'isolate' as const,
-      transform: 'translateZ(0)',
-      transition: 'none',
+      willChange: 'opacity, transform',
     }),
   }
 
@@ -117,7 +186,7 @@ const buildComponentsOverrides = (
             boxShadow: 'none',
           },
           '&.MuiButton-containedPrimary:hover': {
-            backgroundColor: alpha(primaryMain, lightMode ? 0.86 : 0.85),
+            backgroundColor: alpha(primaryMain, lightMode ? 0.88 : 0.86),
           },
         },
         outlined: {
@@ -129,8 +198,23 @@ const buildComponentsOverrides = (
           },
         },
         text: {
+          '&.MuiButton-colorPrimary': {
+            color: surfaces.primaryTextAccent,
+          },
           '&:hover': {
             backgroundColor: alpha(primaryMain, lightMode ? 0.09 : 0.14),
+          },
+        },
+      },
+    },
+    MuiTab: {
+      styleOverrides: {
+        root: {
+          textTransform: 'none',
+          fontWeight: 600,
+          transition: 'none',
+          '&.Mui-selected': {
+            color: surfaces.primaryTextAccent,
           },
         },
       },
@@ -153,7 +237,7 @@ const buildComponentsOverrides = (
           flexShrink: 0,
         },
         switchBase: {
-          transition: 'transform 200ms cubic-bezier(0.4, 0, 0.2, 1)',
+          transition: 'transform 180ms cubic-bezier(0.4, 0, 0.2, 1)',
           '&:hover': {
             backgroundColor: 'transparent',
           },
@@ -169,7 +253,7 @@ const buildComponentsOverrides = (
             ? 'rgba(15, 23, 42, 0.2)'
             : 'rgba(255, 255, 255, 0.22)',
           transition:
-            'background-color 200ms cubic-bezier(0.4, 0, 0.2, 1), opacity 200ms ease',
+            'background-color 180ms cubic-bezier(0.4, 0, 0.2, 1), opacity 180ms ease',
         },
       },
     },
@@ -187,14 +271,14 @@ const buildComponentsOverrides = (
           borderRadius: surfaces.cardRadius,
           backgroundImage: 'none',
           backgroundColor: surfaces.cardBg,
-          border: 'none',
+          border: surfaces.cardBorder,
           boxShadow: 'none',
         },
       },
     },
     MuiDialog: {
       defaultProps: {
-        transitionDuration: overlayTransitionDuration,
+        transitionDuration: OVERLAY_TRANSITION_DURATION,
       },
       styleOverrides: {
         paper: {
@@ -229,7 +313,7 @@ const buildComponentsOverrides = (
     },
     MuiMenu: {
       defaultProps: {
-        transitionDuration: overlayTransitionDuration,
+        transitionDuration: MENU_TRANSITION_DURATION,
       },
       styleOverrides: {
         paper: {
@@ -240,7 +324,7 @@ const buildComponentsOverrides = (
     },
     MuiPopover: {
       defaultProps: {
-        transitionDuration: overlayTransitionDuration,
+        transitionDuration: MENU_TRANSITION_DURATION,
       },
       styleOverrides: {
         paper: {
@@ -249,9 +333,21 @@ const buildComponentsOverrides = (
         },
       },
     },
+    MuiSelect: {
+      defaultProps: {
+        MenuProps: {
+          transitionDuration: MENU_TRANSITION_DURATION,
+        },
+      },
+    },
+    MuiCollapse: {
+      defaultProps: {
+        timeout: COLLAPSE_TRANSITION_DURATION,
+      },
+    },
     MuiSnackbar: {
       defaultProps: {
-        transitionDuration: overlayTransitionDuration,
+        transitionDuration: OVERLAY_TRANSITION_DURATION,
       },
     },
     MuiOutlinedInput: {
@@ -261,11 +357,13 @@ const buildComponentsOverrides = (
           backgroundColor: surfaces.inputBg,
           transition: 'none',
           '& .MuiOutlinedInput-notchedOutline': {
-            borderColor: 'transparent',
+            borderColor: lightMode
+              ? 'rgba(15, 23, 42, 0.11)'
+              : 'rgba(255, 255, 255, 0.10)',
             transition: 'none',
           },
           '&:hover .MuiOutlinedInput-notchedOutline': {
-            borderColor: alpha(primaryMain, 0.4),
+            borderColor: alpha(primaryMain, 0.45),
           },
           '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
             borderColor: primaryMain,
@@ -312,24 +410,21 @@ const buildComponentsOverrides = (
     },
     MuiTooltip: {
       defaultProps: {
-        ...(frostedGlassActive && {
-          slotProps: {
-            transition: { timeout: 0 },
-          },
-        }),
+        slotProps: {
+          transition: { timeout: TOOLTIP_TRANSITION_DURATION },
+        },
       },
       styleOverrides: {
         tooltip: {
           borderRadius: 10,
           backgroundColor: frostedGlassActive
-            ? alpha(lightMode ? '#1F2430' : '#262B3A', 0.88)
+            ? alpha(lightMode ? '#1F2430' : '#262B3A', 0.9)
             : undefined,
           backdropFilter: surfaces.glassBackdrop,
           WebkitBackdropFilter: surfaces.glassBackdrop,
           ...(frostedGlassActive && {
             isolation: 'isolate' as const,
-            transform: 'translateZ(0)',
-            transition: 'none',
+            willChange: 'opacity, transform',
           }),
         },
       },
@@ -460,10 +555,16 @@ export const useCustomTheme = () => {
           shape: {
             borderRadius: surfaces.shapeRadius,
           },
+          transitions: {
+            duration: UI_TRANSITION_DURATIONS,
+          },
           palette: {
             mode,
-            contrastThreshold: preset === 'new' ? 3 : 3,
-            primary: { main: effectivePrimary },
+            contrastThreshold: 3,
+            primary: {
+              main: effectivePrimary,
+              contrastText: getContrastInk(effectivePrimary),
+            },
             secondary: {
               main:
                 preset === 'new'
@@ -488,7 +589,7 @@ export const useCustomTheme = () => {
                   : setting.secondary_text || dt.secondary_text,
             },
             background: {
-              paper: dt.background_color,
+              paper: preset === 'new' ? surfaces.cardBg : dt.background_color,
               default: surfaces.pageBg,
             },
           },
@@ -515,9 +616,15 @@ export const useCustomTheme = () => {
           shape: {
             borderRadius: surfaces.shapeRadius,
           },
+          transitions: {
+            duration: UI_TRANSITION_DURATIONS,
+          },
           palette: {
             mode,
-            primary: { main: dt.primary_color },
+            primary: {
+              main: dt.primary_color,
+              contrastText: getContrastInk(dt.primary_color),
+            },
             secondary: { main: dt.secondary_color },
             info: { main: dt.info_color },
             error: { main: dt.error_color },
@@ -526,7 +633,7 @@ export const useCustomTheme = () => {
             divider: surfaces.dividerColor,
             text: { primary: dt.primary_text, secondary: dt.secondary_text },
             background: {
-              paper: dt.background_color,
+              paper: preset === 'new' ? surfaces.cardBg : dt.background_color,
               default: surfaces.pageBg,
             },
           },
@@ -719,8 +826,7 @@ export const useCustomTheme = () => {
       .MuiPopover-paper,
       .MuiAlert-root {
         isolation: isolate;
-        transform: translateZ(0);
-        transition: none !important;
+        will-change: opacity, transform;
       }
       `
           : ''
