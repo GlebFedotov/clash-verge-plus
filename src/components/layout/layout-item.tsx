@@ -172,6 +172,7 @@ export const LayoutItem = (props: Props) => {
             pl: 0,
             flex: 1,
             minWidth: 0,
+            overflowWrap: 'anywhere',
           }}
           primary={children}
         />
